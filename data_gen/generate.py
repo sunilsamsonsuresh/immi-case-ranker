@@ -337,9 +337,15 @@ def main() -> None:
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, documents in datasets.items():
-        path = OUTPUT_DIR / f"{name}.parquet"
-        pd.DataFrame(documents).to_parquet(path, index=False)
-        print(f"File:    {name:<16} {len(documents):>5} rows -> {path.relative_to(config.PROJECT_ROOT)}")
+        table = pd.DataFrame(documents)
+        # Parquet is the source for training. CSV is a copy for reading in a spreadsheet.
+        table.to_parquet(OUTPUT_DIR / f"{name}.parquet", index=False)
+        readable = table.copy()
+        if "documents_missing_list" in readable:
+            # A CSV cell cannot hold a list, so join it into one text value.
+            readable["documents_missing_list"] = readable["documents_missing_list"].apply("; ".join)
+        readable.to_csv(OUTPUT_DIR / f"{name}.csv", index=False)
+        print(f"File:    {name:<16} {len(documents):>5} rows -> data/synthetic/{name}.parquet and .csv")
 
     if args.load_mongo:
         load_into_mongo(datasets, args.replace)

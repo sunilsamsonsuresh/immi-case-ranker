@@ -105,7 +105,7 @@ The model learns: inside this group, which case should come first.
 
 1. Train v2 on Vertex AI with the feedback added.
 2. Score v1 and v2 on the same 200 case golden set.
-3. Promote v2 only if it wins on NDCG at 10 and Precision at 10.
+3. Promote v2 only if it passes the same ship gate against v1 (`training/gate.py`).
 4. Promotion means: Cloud Run loads the v2 model file. v1 stays in the registry for rollback.
 
 ## 4. GCP safety rules (account was reinstated)
@@ -153,6 +153,7 @@ Phase 0 added `app/` and `tests/`. Phase 1 added `data_gen/`. The rest are added
 | Phase 2: train locally | Develop locally, real training run on Vertex AI | You asked for Vertex AI. Local first keeps cloud runs few and cheap |
 | Vertex AI Model Monitoring | Own weekly drift check: BigQuery + Cloud Run Job | Vertex AI Model Monitoring needs a deployed Vertex endpoint, which bills every hour, even with no traffic |
 | Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
+| Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`training/gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |
 
 ## 8. How the training label is made (decided in Phase 1)
 

@@ -1,0 +1,167 @@
+# System Architecture: Immigration Case Ranker
+
+This file shows the full system at the end of Phase 9. Each phase builds one part.
+It follows Plan v2, with the changes listed in section 7.
+
+## 1. The system in one picture
+
+```mermaid
+flowchart LR
+    subgraph Local["Your Mac (free)"]
+        GEN["Synthetic data generator<br/>5,000 cases + 200 golden set"]
+        DEV["Develop and debug training<br/>on a small sample"]
+    end
+
+    subgraph Atlas["MongoDB Atlas M0 (free)"]
+        CASES[("cases")]
+        OUT[("outcomes")]
+        PRED[("predictions")]
+        FB[("feedback")]
+    end
+
+    subgraph GCP["Google Cloud, one project, one EU region"]
+        GCS[("Cloud Storage<br/>training snapshots,<br/>model files")]
+        VTX["Vertex AI<br/>Custom Training Job (CPU)<br/>+ Model Registry"]
+        RUN["Cloud Run: FastAPI<br/>scales to zero<br/>model loaded in memory"]
+        BQ[("BigQuery<br/>prediction log")]
+        DRIFT["Weekly drift check<br/>Cloud Run Job"]
+        MON["Cloud Monitoring<br/>alerts + budget alerts"]
+        AR["Artifact Registry<br/>Docker images"]
+        CB["Cloud Build"]
+    end
+
+    GH["GitHub repo<br/>+ GitHub Actions"]
+    AGENT(["Immigration agent<br/>or team lead"])
+
+    GEN --> CASES
+    GEN --> OUT
+    CASES -- "export snapshot" --> GCS
+    OUT -- "export snapshot" --> GCS
+    DEV -. "same script" .-> VTX
+    GCS --> VTX
+    VTX -- "model.json + metrics" --> GCS
+    GCS -- "load at startup" --> RUN
+    AGENT -- "POST /rank" --> RUN
+    RUN -- "read open cases" --> CASES
+    RUN -- "write ranking" --> PRED
+    RUN -- "log scores + features" --> BQ
+    AGENT -- "POST /feedback" --> RUN
+    RUN --> FB
+    BQ --> DRIFT --> MON
+    GH -- "push to main" --> CB --> AR --> RUN
+```
+
+## 2. The parts and why each one exists
+
+| Part | Job | Why this choice | Cost |
+|---|---|---|---|
+| MongoDB Atlas M0 | Stores the 4 collections: cases, outcomes, predictions, feedback | Managed cloud database, common in real teams. Free. 512 MB is far more than 5,000 cases need | 0 USD |
+| Synthetic data generator | Creates realistic cases and outcomes | No real customer data, ever | 0 USD, runs locally |
+| Cloud Storage (GCS) | Holds training snapshots and model files | Vertex AI reads from and writes to GCS | Cents |
+| Vertex AI Custom Training Job | Runs the training script on a small CPU machine | Real cloud training, shows MLOps skills. Pay only while the job runs | About 0.02 to 0.05 USD per run |
+| Vertex AI Model Registry | Keeps a version history of models (v1, v2) | Free record of each model and its metrics | 0 USD |
+| Cloud Run (FastAPI) | Serves the 4 endpoints. Loads the model into memory | Scales to zero, so no cost when nobody calls it | Free tier covers this traffic |
+| BigQuery | Log of every prediction, for drift checks and reports | SQL on the logs. Free tier covers this size | 0 USD |
+| Cloud Run Job (drift) | Once a week, compares live features with training features | Replaces Vertex AI Model Monitoring, see section 7 | Free tier |
+| Cloud Monitoring | Alerts on drift, low agent agreement, and budget | Built in | 0 USD |
+| Artifact Registry + Cloud Build | Builds and stores the API Docker image | Standard GCP deploy path | Free tier, with an old-image cleanup rule |
+| GitHub Actions | Runs tests on every push, then triggers deploy | Workload Identity Federation, so no keys in GitHub | 0 USD |
+
+## 3. The four main flows
+
+### Flow A: Training (Phases 1, 2)
+
+1. The generator writes 5,000 cases and their outcomes to Atlas.
+2. An export script reads Atlas and writes one snapshot file to GCS, for example `snapshots/2026-12-01/cases.parquet`. A snapshot is a frozen copy, so a training run can always be repeated.
+3. You run the training script locally on a small sample first. This is free and fast. It finds bugs before the cloud costs money.
+4. You start the same script as a Vertex AI Custom Training Job. It:
+   - splits the data by time: 70 percent train, 15 percent validation, 15 percent test,
+   - trains the baseline rule, XGBRanker and LightGBM Ranker,
+   - computes NDCG at 10, Precision at 10, MRR,
+   - writes `model.json` and `metrics.json` to GCS.
+5. The model is registered in Vertex AI Model Registry as `ranking-v1`.
+
+**Ranking detail.** A ranker learns order inside a group, not a score in isolation.
+Here one group is "the open cases of one agent in one week".
+The model learns: inside this group, which case should come first.
+
+### Flow B: Ranking (Phases 3, 4)
+
+1. The agent calls `POST /rank` with `agent_id`.
+2. The API reads that agent's open cases from Atlas.
+3. It builds the 22 features, the same code used in training. Shared code prevents "training and serving see different features", a common ML bug.
+4. The model scores each case. The score is scaled to 0 to 100.
+5. SHAP gives the top 3 reasons for each case, turned into plain words.
+6. The API writes the ranking to Atlas `predictions` and logs it to BigQuery.
+7. The agent gets the ranked list back. Goal: under 200 ms for 100 cases.
+
+### Flow C: Feedback (Phase 4)
+
+1. The agent says "agree" or "disagree" with a rank, with an optional note.
+2. `POST /feedback` saves it to Atlas `feedback`.
+3. The weekly check computes agent agreement. Below 70 percent for 3 days gives an alert.
+
+### Flow D: Retraining and promotion (Phase 8)
+
+1. Train v2 on Vertex AI with the feedback added.
+2. Score v1 and v2 on the same 200 case golden set.
+3. Promote v2 only if it wins on NDCG at 10 and Precision at 10.
+4. Promotion means: Cloud Run loads the v2 model file. v1 stays in the registry for rollback.
+
+## 4. GCP safety rules (account was reinstated)
+
+The goal: small, predictable, normal usage. Nothing that looks like abuse, and no surprise bills.
+
+1. **Budget alerts first.** Before any GCP resource, create a budget of 5 USD with alerts at 1, 3 and 5 USD. Note: alerts warn you. They do not stop spending.
+2. **One project, one region.** Use one EU region for everything, for example `europe-west1` (Belgium).
+3. **CPU only.** Small machines, for example `e2-standard-4`. No GPUs. No quota increase requests.
+4. **Nothing always on.** No Vertex AI endpoints, no Workbench notebooks, no GKE, no Cloud SQL, no VMs. Cloud Run keeps minimum instances at 0.
+5. **Private API.** Cloud Run requires login (`--no-allow-unauthenticated`). Strangers cannot call it and create cost.
+6. **Cloud jobs only after local success.** Run every training script locally first. Start a Vertex AI job by hand, one at a time.
+7. **Cleanup rules.** Artifact Registry keeps the last 3 images. GCS deletes old snapshots after 30 days.
+8. **Tear down at the end.** Phase 9 removes anything not needed for the demo.
+
+## 5. MongoDB Atlas setup notes
+
+1. Create a free M0 cluster on **Google Cloud**, in an EU region, ideally the same region as Cloud Run.
+2. Create a database user only for this app, with `readWrite` on the `immi_case_ranker` database only.
+3. Put the connection string in `.env` as `MONGODB_URI`. Never in code, never in git.
+4. **Network access trade-off.** Cloud Run has no fixed outgoing IP address. A fixed IP needs extra paid networking. So we allow `0.0.0.0/0` (any IP) in Atlas, and protect the database with a strong, unique password instead. This is common for free-tier demos. It is not what a bank would do.
+5. M0 limits: 512 MB storage, shared CPU, about 100 operations per second. Enough for this project.
+
+## 6. Repository layout (end state)
+
+```
+immi-case-ranker/
+  app/            FastAPI service: endpoints, settings, database access
+  ranking/        Shared code: features, model loading, SHAP reasons
+  data_gen/       Synthetic case and outcome generator
+  training/       Training script (runs locally and on Vertex AI)
+  scripts/        One-off helpers: export snapshot, start Vertex job, drift check
+  infra/          Terraform for GCP
+  tests/          pytest tests
+  docs/           This file and other docs
+```
+
+Only `app/` and `tests/` exist after Phase 0. The rest are added in the phase that needs them.
+
+## 7. Changes from Plan v2
+
+| Plan v2 | Now | Reason |
+|---|---|---|
+| MongoDB local | MongoDB Atlas M0 | Free and managed, no database to run ourselves |
+| Phase 2: train locally | Develop locally, real training run on Vertex AI | You asked for Vertex AI. Local first keeps cloud runs few and cheap |
+| Vertex AI Model Monitoring | Own weekly drift check: BigQuery + Cloud Run Job | Vertex AI Model Monitoring needs a deployed Vertex endpoint, which bills every hour, even with no traffic |
+| Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
+
+## 8. An open ML design question for Phase 1
+
+Section 10 of the plan builds the relevance label (0 to 3) mostly from `days_to_nearest_hard_date`.
+The baseline also sorts by `days_to_nearest_hard_date`.
+If the label is a rule on the same feature, the baseline is almost perfect, and the model can only copy the rule.
+Then "beat the baseline by 0.10 NDCG" is close to impossible, and the result says little in an interview.
+
+A stronger design: the generator simulates what happened to each case (missed date, escalation),
+and delay signals (embassy wait, background check flagged, waiting for employer, law change) change that outcome with some randomness.
+The label comes from the simulated outcome. Then the model can learn delay risk that the baseline cannot see.
+We decide this at the start of Phase 1.

@@ -1,0 +1,24 @@
+# Secrets. Never commit these.
+.env
+*.json.key
+service-account*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Generated data and trained models. Large files stay out of git.
+data/
+models/
+
+# Terraform state can hold secrets and is local to each machine.
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# OS and editor files
+.DS_Store
+.vscode/
+.idea/

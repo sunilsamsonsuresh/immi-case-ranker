@@ -1,4 +1,4 @@
-# Python 3.11. Phase 0 packages only. Each phase adds what it needs.
+# Python 3.11. Each phase adds only the packages it needs.
 
 # API service
 fastapi>=0.115
@@ -9,6 +9,11 @@ pymongo>=4.8
 
 # Reads the .env file into environment variables
 python-dotenv>=1.0
+
+# Data tables and Parquet files (Phase 1 onward)
+numpy>=2.0
+pandas>=2.2
+pyarrow>=17.0
 
 # Tests (TestClient needs httpx)
 pytest>=8.0

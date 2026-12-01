@@ -143,7 +143,7 @@ immi-case-ranker/
   docs/           This file and other docs
 ```
 
-Only `app/` and `tests/` exist after Phase 0. The rest are added in the phase that needs them.
+Phase 0 added `app/` and `tests/`. Phase 1 added `data_gen/`. The rest are added in the phase that needs them.
 
 ## 7. Changes from Plan v2
 
@@ -154,14 +154,27 @@ Only `app/` and `tests/` exist after Phase 0. The rest are added in the phase th
 | Vertex AI Model Monitoring | Own weekly drift check: BigQuery + Cloud Run Job | Vertex AI Model Monitoring needs a deployed Vertex endpoint, which bills every hour, even with no traffic |
 | Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
 
-## 8. An open ML design question for Phase 1
+## 8. How the training label is made (decided in Phase 1)
 
 Section 10 of the plan builds the relevance label (0 to 3) mostly from `days_to_nearest_hard_date`.
-The baseline also sorts by `days_to_nearest_hard_date`.
-If the label is a rule on the same feature, the baseline is almost perfect, and the model can only copy the rule.
-Then "beat the baseline by 0.10 NDCG" is close to impossible, and the result says little in an interview.
+The baseline also sorts by that column. A label made only from that rule would let the baseline win, and the model could only copy it.
 
-A stronger design: the generator simulates what happened to each case (missed date, escalation),
-and delay signals (embassy wait, background check flagged, waiting for employer, law change) change that outcome with some randomness.
-The label comes from the simulated outcome. Then the model can learn delay risk that the baseline cannot see.
-We decide this at the start of Phase 1.
+So the generator simulates what happened to each case:
+
+```
+hidden_delay_days = 0.5 x embassy wait
+                  + 10 if background check flagged
+                  + 7  if waiting for employer
+                  + 3  per missing document
+                  + 5  if law changed in the last 90 days
+                  + random noise (standard deviation 5 days)
+                  - 15 planned buffer (normal processing time the team already expects)
+
+missed_hard_date = hidden_delay_days > days_to_nearest_hard_date
+```
+
+The section 10 rules are then applied to that outcome: a missed date or an escalation gives label 3.
+Result on the 5,000 cases: 17% missed a date, 22% are label 3, and 522 critical cases have their nearest date more than 7 days away.
+The baseline cannot see those 522 cases. The model can learn them from the delay signals.
+
+The model never sees `hidden_delay_days`. It sees only the case fields, like an agent would.

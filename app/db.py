@@ -16,7 +16,9 @@ def get_database() -> Database:
     uri = config.get_mongodb_uri()
     if not uri:
         raise RuntimeError("Missing setting MONGODB_URI. Add it to your .env file.")
-    return MongoClient(uri)[config.MONGODB_DB_NAME]
+    client = MongoClient(uri)
+    database = client[config.MONGODB_DB_NAME]
+    return database
 
 
 def check_database(timeout_ms: int = 2000) -> str:

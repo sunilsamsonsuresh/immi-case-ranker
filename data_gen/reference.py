@@ -51,6 +51,10 @@ EMBASSY_WAIT_VISA_FACTOR = {
     "family reunification": 1.4, "dependent visa": 1.2, "business visa": 0.6,
 }
 
-AGENT_IDS = [f"AGT-{n:02d}" for n in range(1, 11)]
+# The 10 agents.
+AGENT_IDS = [
+    "AGT-01", "AGT-02", "AGT-03", "AGT-04", "AGT-05",
+    "AGT-06", "AGT-07", "AGT-08", "AGT-09", "AGT-10",
+]
 
 NO_DATE_DAYS = 999  # Value of a days_to_* field when that date does not exist.

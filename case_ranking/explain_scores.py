@@ -1,4 +1,4 @@
-"""Turn SHAP values into short reasons that an agent can read.
+"""Explain each score: the 3 things that pushed a case up or down, in plain words.
 
 For each case, the model says how much each feature pushed its score up or down
 (the SHAP value). We keep the 3 biggest pushes and write each one in plain words.
@@ -11,7 +11,7 @@ Example for one case:
 import numpy as np
 import pandas as pd
 
-from ranking.features import (
+from case_ranking.build_features import (
     BACKGROUND_CHECK_STATUSES,
     CASE_TYPES,
     DESTINATION_COUNTRIES,
@@ -21,6 +21,7 @@ from ranking.features import (
     VISA_TYPES,
 )
 
+# ---- Small helpers for writing values in words ----
 
 def describe_days(days: float) -> str:
     """Write a number of days in words: "today", "in 1 day", "in 5 days", "3 days ago"."""
@@ -50,6 +51,8 @@ def yes_no(value: float, text_if_yes: str, text_if_no: str) -> str:
         return text_if_yes
     return text_if_no
 
+
+# ---- One sentence per feature ----
 
 def describe_feature(feature_name: str, value: float) -> str:
     """Write one feature and its value as a short sentence."""
@@ -142,9 +145,11 @@ def describe_feature(feature_name: str, value: float) -> str:
     return f"{feature_name} = {value:g}"
 
 
+# ---- Pick the 3 biggest pushes ----
+
 def size_of_effect(pair: tuple) -> float:
     """Used by sort() below: sort by the size of the push, ignoring up or down."""
-    feature_name, effect = pair
+    _feature_name, effect = pair
     return abs(effect)
 
 

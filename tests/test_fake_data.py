@@ -1,11 +1,11 @@
-"""Phase 1 checks: the generator makes valid, repeatable data that MongoDB can store."""
+"""Tests for fake_data/: the fake cases are valid, repeatable and can be stored in MongoDB."""
 
 import bson
 import pandas as pd
 import pytest
 
-from data_gen.generate import MAIN_FIRST_MONDAY, generate_dataset, relevance_score
-from data_gen.quality import check_quality
+from fake_data.make_fake_cases import MAIN_FIRST_MONDAY, generate_dataset, relevance_score
+from fake_data.check_fake_cases import check_quality
 
 SMALL_COUNT = 400
 
@@ -26,7 +26,13 @@ def test_quality_check_catches_a_broken_row(small_dataset):
     cases = pd.DataFrame(small_dataset[0])
     cases.loc[0, "days_to_nearest_hard_date"] = 12345
     problems = check_quality(cases, pd.DataFrame(small_dataset[1]), SMALL_COUNT)
-    assert any("days_to_nearest_hard_date" in p for p in problems)
+
+    # One of the problems must name the broken field.
+    found = False
+    for problem in problems:
+        if "days_to_nearest_hard_date" in problem:
+            found = True
+    assert found
 
 
 def test_same_seed_gives_same_data():

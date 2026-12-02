@@ -1,7 +1,7 @@
-"""Phase 3 checks for POST /rank.
+"""Tests for POST /rank in api/api_server.py.
 
 These tests do not use MongoDB or the real model file. They swap in:
-- fake database functions that return generated cases and remember what was saved,
+- fake database functions that return fake cases and remember what was saved,
 - a tiny model trained on those cases.
 monkeypatch (from pytest) does the swap only for one test, then puts everything back.
 """
@@ -12,16 +12,19 @@ import xgboost as xgb
 from fastapi.testclient import TestClient
 from pymongo.errors import ServerSelectionTimeoutError
 
-import app.main as main
-from data_gen.generate import MAIN_FIRST_MONDAY, generate_dataset
-from ranking.features import build_features
+from api import api_server
+from case_ranking.build_features import build_features
+from fake_data.make_fake_cases import MAIN_FIRST_MONDAY, generate_dataset
 
-client = TestClient(main.app)
+# A test client calls the API directly, without starting a server.
+client = TestClient(api_server.app)
 
+
+# ---- Test data and fake services ----
 
 @pytest.fixture(scope="module")
 def agent_cases():
-    """The generated cases of one agent in one week, as MongoDB would return them."""
+    """The fake cases of one agent in one week, as MongoDB would return them."""
     cases, outcomes = generate_dataset(40, MAIN_FIRST_MONDAY, 1, seed=21, id_prefix="E")
     first_agent = cases[0]["agent_id"]
 
@@ -36,7 +39,8 @@ def agent_cases():
 def tiny_model(agent_cases):
     """A small model. It only needs to give scores; how good it is does not matter here."""
     table = pd.DataFrame(agent_cases)
-    matrix = xgb.DMatrix(build_features(table), label=table["days_to_nearest_hard_date"] * -1)
+    fewer_days_is_more_urgent = table["days_to_nearest_hard_date"] * -1
+    matrix = xgb.DMatrix(build_features(table), label=fewer_days_is_more_urgent)
     return xgb.train({"max_depth": 2, "seed": 1}, matrix, num_boost_round=5)
 
 
@@ -44,6 +48,9 @@ def tiny_model(agent_cases):
 def fake_services(monkeypatch, agent_cases, tiny_model):
     """Swap the model and the database for fakes. Returns the list of saved predictions."""
     saved_predictions = []
+
+    def fake_get_model():
+        return tiny_model
 
     def fake_load_latest_cases(agent_id):
         if agent_id == agent_cases[0]["agent_id"]:
@@ -54,11 +61,13 @@ def fake_services(monkeypatch, agent_cases, tiny_model):
         saved_predictions.append(prediction)
         return "fake-id-1"
 
-    monkeypatch.setattr(main, "get_model", lambda: tiny_model)
-    monkeypatch.setattr(main.db, "load_latest_cases", fake_load_latest_cases)
-    monkeypatch.setattr(main.db, "save_prediction", fake_save_prediction)
+    monkeypatch.setattr(api_server, "get_model", fake_get_model)
+    monkeypatch.setattr(api_server.database, "load_latest_cases", fake_load_latest_cases)
+    monkeypatch.setattr(api_server.database, "save_prediction", fake_save_prediction)
     return saved_predictions
 
+
+# ---- Normal requests ----
 
 def test_rank_returns_all_cases_in_order(fake_services, agent_cases):
     agent_id = agent_cases[0]["agent_id"]
@@ -70,14 +79,24 @@ def test_rank_returns_all_cases_in_order(fake_services, agent_cases):
     assert body["prediction_id"] == "fake-id-1"
     assert body["case_count"] == len(agent_cases)
 
-    # Every case comes back once, numbered 1, 2, 3, ... with scores from high to low.
-    returned_ids = sorted(case["case_id"] for case in body["cases"])
-    expected_ids = sorted(case["case_id"] for case in agent_cases)
+    # Every case comes back exactly once.
+    returned_ids = set()
+    for case in body["cases"]:
+        returned_ids.add(case["case_id"])
+    expected_ids = set()
+    for case in agent_cases:
+        expected_ids.add(case["case_id"])
     assert returned_ids == expected_ids
-    assert [case["rank"] for case in body["cases"]] == list(range(1, len(agent_cases) + 1))
-    raw_scores = [case["raw_score"] for case in body["cases"]]
-    assert raw_scores == sorted(raw_scores, reverse=True)
-    assert len(body["cases"][0]["reasons"]) == 3
+    assert len(body["cases"]) == len(agent_cases)
+
+    # Ranks are 1, 2, 3, ... and raw scores go from high to low.
+    ranked = body["cases"]
+    for position in range(len(ranked)):
+        assert ranked[position]["rank"] == position + 1
+        if position > 0:
+            assert ranked[position]["raw_score"] <= ranked[position - 1]["raw_score"]
+
+    assert len(ranked[0]["reasons"]) == 3
 
 
 def test_rank_saves_the_prediction(fake_services, agent_cases):
@@ -87,9 +106,11 @@ def test_rank_saves_the_prediction(fake_services, agent_cases):
     assert len(fake_services) == 1
     saved = fake_services[0]
     assert saved["agent_id"] == agent_id
-    assert saved["model_version"] == main.model_version()
+    assert saved["model_version"] == api_server.model_version()
     assert len(saved["cases"]) == len(agent_cases)
 
+
+# ---- Requests that should fail with a clear error ----
 
 def test_rank_unknown_agent_gives_404(fake_services):
     response = client.post("/rank", json={"agent_id": "AGT-99"})
@@ -103,11 +124,14 @@ def test_rank_without_agent_id_gives_422():
 
 
 def test_rank_with_database_down_gives_503(monkeypatch, tiny_model):
+    def fake_get_model():
+        return tiny_model
+
     def database_down(agent_id):
         raise ServerSelectionTimeoutError("no database")
 
-    monkeypatch.setattr(main, "get_model", lambda: tiny_model)
-    monkeypatch.setattr(main.db, "load_latest_cases", database_down)
+    monkeypatch.setattr(api_server, "get_model", fake_get_model)
+    monkeypatch.setattr(api_server.database, "load_latest_cases", database_down)
 
     response = client.post("/rank", json={"agent_id": "AGT-01"})
     assert response.status_code == 503
@@ -117,7 +141,7 @@ def test_rank_with_missing_model_gives_503(monkeypatch):
     def model_missing():
         raise FileNotFoundError("no model")
 
-    monkeypatch.setattr(main, "get_model", model_missing)
+    monkeypatch.setattr(api_server, "get_model", model_missing)
 
     response = client.post("/rank", json={"agent_id": "AGT-01"})
     assert response.status_code == 503

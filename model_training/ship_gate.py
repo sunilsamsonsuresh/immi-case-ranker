@@ -15,7 +15,7 @@ Phase 8 uses the same gate to compare v2 against v1.
 import numpy as np
 import pandas as pd
 
-from training.metrics import ndcg_at_k
+from model_training.ranking_metrics import ndcg_at_k
 
 # The new model must close at least 25% of the room to a perfect score.
 MIN_GAP_CLOSED = 0.25
@@ -26,6 +26,8 @@ BOOTSTRAP_SAMPLES = 5000
 # A fixed seed makes the resampling give the same result every run.
 SEED = 42
 
+
+# ---- NDCG of each list ----
 
 def ndcg_per_group(groups: pd.Series, labels: pd.Series, scores, k: int = 10) -> pd.Series:
     """NDCG@k for each ranking group, as a Series indexed by group name.
@@ -46,6 +48,8 @@ def ndcg_per_group(groups: pd.Series, labels: pd.Series, scores, k: int = 10) ->
 
     return pd.Series(ndcg_by_group)
 
+
+# ---- The gate itself ----
 
 def ship_gate(groups: pd.Series, labels: pd.Series, current_scores, new_scores) -> dict:
     """Compare a new model against the current ranker on the same lists."""

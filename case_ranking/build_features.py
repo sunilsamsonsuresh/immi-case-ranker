@@ -1,6 +1,6 @@
-"""The 22 model features, built from case records.
+"""Turn each case into the 22 numbers (features) the model reads.
 
-Training (Phase 2) and the API (Phase 3) both call build_features(), so the model
+Training and the API both call build_features(), so the model
 always sees features computed the same way. A mismatch between training and serving
 is a common ML bug, and one shared function prevents it.
 
@@ -10,6 +10,8 @@ Add new values only at the end, and retrain.
 """
 
 import pandas as pd
+
+# ---- Fixed lists: text values and their numbers ----
 
 # The value of a days_to_* field when that date does not exist.
 NO_DATE_DAYS = 999
@@ -28,7 +30,8 @@ RESIDENCE_STATUSES = ["in home country", "in EU on a permit", "in EU on a visa",
 # Order from plan section 11: not started 0, in progress 1, flagged 2, cleared 3.
 BACKGROUND_CHECK_STATUSES = ["not started", "in progress", "flagged", "cleared"]
 
-# The 22 features, in the exact order the model expects them.
+# ---- The 22 features, in the exact order the model expects them ----
+
 FEATURE_NAMES = [
     # A. Deadline features (main driver)
     "days_to_nearest_hard_date",
@@ -61,6 +64,8 @@ FEATURE_NAMES = [
 SECONDS_PER_DAY = 86400
 
 
+# ---- Turn text into numbers ----
+
 def encode(values: pd.Series, known_values: list[str]) -> pd.Series:
     """Turn each text value into its position in known_values. Unknown text becomes -1.
 
@@ -79,6 +84,8 @@ def encode(values: pd.Series, known_values: list[str]) -> pd.Series:
     numbers = numbers.fillna(-1)
     return numbers.astype(int)
 
+
+# ---- Build all 22 features ----
 
 def build_features(cases: pd.DataFrame) -> pd.DataFrame:
     """Return one row per case with the 22 features, all as numbers, in FEATURE_NAMES order.

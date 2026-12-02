@@ -1,6 +1,6 @@
-"""Phase 3 checks: scoring, the 0-100 urgency score and the plain-word reasons.
+"""Tests for case_ranking/: the features, the 0-100 urgency score, the reasons and the ranking.
 
-These tests train a tiny model on generated cases, so they do not need the real
+These tests train a tiny model on fake cases, so they do not need the real
 model file (models/ is not in git).
 """
 
@@ -9,15 +9,19 @@ import pandas as pd
 import pytest
 import xgboost as xgb
 
-from data_gen.generate import MAIN_FIRST_MONDAY, generate_dataset
-from ranking.features import FEATURE_NAMES, build_features
-from ranking.model import number_of_trees_to_use, rank_cases, to_urgency_score
-from ranking.reasons import describe_days, describe_feature, top_reasons
+from case_ranking import build_features as features_file
+from case_ranking.build_features import FEATURE_NAMES, build_features
+from case_ranking.explain_scores import describe_days, describe_feature, top_reasons
+from case_ranking.score_cases import number_of_trees_to_use, rank_cases, to_urgency_score
+from fake_data import fake_data_choices as choices
+from fake_data.make_fake_cases import MAIN_FIRST_MONDAY, generate_dataset
 
+
+# ---- Test data: fake cases and a tiny model ----
 
 @pytest.fixture(scope="module")
 def small_cases():
-    """60 generated cases with their labels."""
+    """60 fake cases with their labels."""
     cases, outcomes = generate_dataset(60, MAIN_FIRST_MONDAY, 2, seed=11, id_prefix="R")
     cases_table = pd.DataFrame(cases)
     outcomes_table = pd.DataFrame(outcomes)[["case_id", "relevance_score"]]
@@ -41,6 +45,40 @@ def tiny_model(small_cases):
                      early_stopping_rounds=3, verbose_eval=False)
 
 
+# ---- Features ----
+
+def test_features_have_22_numeric_columns_and_no_unknown_codes(small_cases):
+    features = build_features(small_cases)
+    assert len(FEATURE_NAMES) == 22
+    assert list(features.columns) == FEATURE_NAMES
+    assert not features.isna().any().any()
+
+    # Text columns are turned into numbers; -1 would mean "unknown text".
+    coded_columns = [
+        "destination_country",
+        "visa_type",
+        "case_type",
+        "candidate_residence_status",
+        "background_check_status",
+    ]
+    assert (features[coded_columns] >= 0).all().all()
+
+
+def test_encoding_lists_cover_every_fake_data_value():
+    # Every value the fake data can produce must have a number in build_features.py.
+    assert set(choices.DESTINATION_WEIGHTS) <= set(features_file.DESTINATION_COUNTRIES)
+    assert set(choices.VISA_TYPE_WEIGHTS) <= set(features_file.VISA_TYPES)
+    assert set(choices.RESIDENCE_STATUS_WEIGHTS) <= set(features_file.RESIDENCE_STATUSES)
+    assert set(choices.BACKGROUND_CHECK_WEIGHTS) <= set(features_file.BACKGROUND_CHECK_STATUSES)
+
+
+def test_unknown_text_becomes_minus_one():
+    numbers = features_file.encode(pd.Series(["Germany", "Mars"]), features_file.DESTINATION_COUNTRIES)
+    assert list(numbers) == [2, -1]
+
+
+# ---- Urgency score ----
+
 def test_urgency_score_examples():
     # Worked out by hand: 1 / (1 + e^-x) x 100.
     assert to_urgency_score(0.0) == 50
@@ -49,6 +87,8 @@ def test_urgency_score_examples():
     # A higher raw score never gives a lower urgency score.
     assert to_urgency_score(1.0) > to_urgency_score(0.5)
 
+
+# ---- Reasons in plain words ----
 
 def test_days_in_words():
     assert describe_days(0) == "today"
@@ -83,20 +123,25 @@ def test_top_reasons_keep_the_biggest_pushes_up_or_down():
 
     reasons = top_reasons(case_features, contributions)
 
-    picked = [reason["feature"] for reason in reasons]
-    assert picked == [FEATURE_NAMES[0], FEATURE_NAMES[2], FEATURE_NAMES[1]]
+    picked_features = []
+    for reason in reasons:
+        picked_features.append(reason["feature"])
+    assert picked_features == [FEATURE_NAMES[0], FEATURE_NAMES[2], FEATURE_NAMES[1]]
     assert reasons[0]["effect"] == "lowers urgency"
     assert reasons[1]["effect"] == "raises urgency"
 
 
+# ---- Ranking a list of cases ----
+
 def test_rank_cases_orders_and_numbers_the_cases(small_cases, tiny_model):
     ranked = rank_cases(tiny_model, small_cases)
-
     assert len(ranked) == len(small_cases)
-    assert [case["rank"] for case in ranked] == list(range(1, len(small_cases) + 1))
 
-    raw_scores = [case["raw_score"] for case in ranked]
-    assert raw_scores == sorted(raw_scores, reverse=True)
+    # Ranks are 1, 2, 3, ... and raw scores go from high to low.
+    for position in range(len(ranked)):
+        assert ranked[position]["rank"] == position + 1
+        if position > 0:
+            assert ranked[position]["raw_score"] <= ranked[position - 1]["raw_score"]
 
     for case in ranked:
         assert 0 <= case["urgency_score"] <= 100
@@ -109,9 +154,13 @@ def test_rank_cases_uses_only_the_best_trees(small_cases, tiny_model):
     assert number_of_trees_to_use(tiny_model) == best_tree_count
     assert best_tree_count < tiny_model.num_boosted_rounds()
 
+    # What the model gives with only the best trees, per case_id.
     matrix = xgb.DMatrix(build_features(small_cases))
-    expected = tiny_model.predict(matrix, iteration_range=(0, best_tree_count))
-    expected_by_case = dict(zip(small_cases["case_id"], expected))
+    expected_scores = tiny_model.predict(matrix, iteration_range=(0, best_tree_count))
+    expected_by_case = {}
+    for row_number in range(len(small_cases)):
+        case_id = small_cases["case_id"].iloc[row_number]
+        expected_by_case[case_id] = expected_scores[row_number]
 
     for case in rank_cases(tiny_model, small_cases):
         assert case["raw_score"] == pytest.approx(expected_by_case[case["case_id"]], abs=1e-4)

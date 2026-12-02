@@ -105,7 +105,7 @@ The model learns: inside this group, which case should come first.
 
 1. Train v2 on Vertex AI with the feedback added.
 2. Score v1 and v2 on the same 200 case golden set.
-3. Promote v2 only if it passes the same ship gate against v1 (`training/gate.py`).
+3. Promote v2 only if it passes the same ship gate against v1 (`model_training/ship_gate.py`).
 4. Promotion means: Cloud Run loads the v2 model file. v1 stays in the registry for rollback.
 
 ## 4. GCP safety rules (account was reinstated)
@@ -133,17 +133,17 @@ The goal: small, predictable, normal usage. Nothing that looks like abuse, and n
 
 ```
 immi-case-ranker/
-  app/            FastAPI service: endpoints, settings, database access
-  ranking/        Shared code: features, model loading, SHAP reasons
-  data_gen/       Synthetic case and outcome generator
-  training/       Training script (runs locally and on Vertex AI)
-  scripts/        One-off helpers: export snapshot, start Vertex job, drift check
-  infra/          Terraform for GCP
-  tests/          pytest tests
-  docs/           This file and other docs
+  fake_data/        Makes and checks the fake cases
+  case_ranking/     Shared by training and the API: features, scoring, reasons
+  model_training/   Trains and tests the model (runs locally and on Vertex AI)
+  api/              The web API: endpoints, settings, database access
+  scripts/          One-off helpers: export snapshot, start Vertex job, drift check
+  infra/            Terraform for GCP
+  tests/            Tests, one file per folder above
+  docs/             This file and other docs
 ```
 
-Phase 0 added `app/` and `tests/`. Phase 1 added `data_gen/`. The rest are added in the phase that needs them.
+`scripts/` and `infra/` are added in the phase that needs them. See README.md for the start-here map.
 
 ## 7. Changes from Plan v2
 
@@ -155,7 +155,7 @@ Phase 0 added `app/` and `tests/`. Phase 1 added `data_gen/`. The rest are added
 | Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
 | Register the model right after training | Register `ranking-v1` when the API Docker image exists (Cloud Run phase) | The registry needs a serving container. Google's XGBoost container supports only XGBoost 2.1 and `model.bst`; our model is XGBoost 3.2 `model.json`, served by our own FastAPI image |
 | Prebuilt Vertex AI training container (Python 3.10) | Plain `python:3.11` image, with exact `==` versions in `pyproject.toml` | The cloud run uses the same Python and library versions as the Mac |
-| Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`training/gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |
+| Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`model_training/ship_gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |
 
 ## 8. How the training label is made (decided in Phase 1)
 

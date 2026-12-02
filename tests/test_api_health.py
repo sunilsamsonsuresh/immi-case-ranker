@@ -1,8 +1,8 @@
-"""Phase 0 checks: the API starts and /health reports the database state correctly."""
+"""Tests for GET /health in api/api_server.py: it reports the database state correctly."""
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from api.api_server import app
 
 client = TestClient(app)
 

@@ -20,5 +20,5 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-# Only these two folders go in the package. The API and data generator are not needed for training.
-packages = ["ranking", "training"]
+# Only these two folders go in the package. The API and the fake data maker are not needed for training.
+packages = ["case_ranking", "model_training"]

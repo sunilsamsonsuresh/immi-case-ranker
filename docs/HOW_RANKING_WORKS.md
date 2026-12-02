@@ -29,7 +29,7 @@ For past weeks, we know what really happened to each case. So we give each case 
 
 The model learns from these labels. It is never given a rule like "fewer days means more urgent". It has to find patterns like that by itself.
 
-(In this project the data is synthetic. The labels come from a hidden simulator in `data_gen/generate.py`. The model never sees that simulator. It only sees the labels.)
+(In this project the data is synthetic. The labels come from a hidden simulator in `fake_data/make_fake_cases.py`. The model never sees that simulator. It only sees the labels.)
 
 ---
 
@@ -44,7 +44,7 @@ This is how a person might sort by hand:
 1. Nearest date first.
 2. If two dates are equal, the case with more missing documents first.
 
-The code ([training/train.py](../training/train.py), `baseline_scores`):
+The code ([model_training/train_model.py](../model_training/train_model.py), `baseline_scores`):
 
 ```python
 score = -days_to_nearest_hard_date + documents_missing_count / 10
@@ -90,7 +90,7 @@ CASE-3118 ends at **−0.85**. −0.48 is higher, so XGBoost puts **3115 first**
 
 Those extra points were bigger than the "one day further away" difference.
 
-(These pieces are called **SHAP values**. They split a score into one piece per feature. `shap_examples` in `training/train.py` calculates them.)
+(These pieces are called **SHAP values**. They split a score into one piece per feature. `shap_examples` in `model_training/train_model.py` calculates them.)
 
 ---
 
@@ -217,7 +217,7 @@ keep = 1 ÷ log2(place + 1)
 | 3rd | 1 ÷ log2(4) = 1 ÷ 2 | 50% |
 | 4th | 1 ÷ log2(5) = 1 ÷ 2.32 | 43% |
 
-We did not choose these numbers. They are the standard NDCG definition. In the code: `dcg` in [training/metrics.py](../training/metrics.py). It uses `log2(position + 2)` because Python counts places from 0, not 1.
+We did not choose these numbers. They are the standard NDCG definition. In the code: `dcg` in [model_training/ranking_metrics.py](../model_training/ranking_metrics.py).
 
 We only mark the **top 10** places of each list ("NDCG@10"), because that is about one week of work for an agent.
 

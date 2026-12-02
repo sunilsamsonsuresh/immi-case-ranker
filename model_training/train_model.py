@@ -5,11 +5,12 @@ What this script does, in order:
 2. Split the weeks by time: oldest 70% to train, next 15% to validate, newest 15% to test.
 3. Train two models (XGBoost and LightGBM) and score every list with them
    and with the simple baseline rule.
-4. Mark every sorted list with NDCG and other metrics (see training/metrics.py).
-5. Check the ship gate on the test weeks (see training/gate.py).
+4. Mark every sorted list with NDCG and other metrics (see ranking_metrics.py).
+5. Check the ship gate on the test weeks (see ship_gate.py).
 6. Save the XGBoost model and the reports to the output folder.
 
-Local run:   python -m training.train
+Run on your Mac:  python -m model_training.train_model
+Choose folders:   python -m model_training.train_model --data-folder data/synthetic --output-folder models/local
 On Vertex AI the output folder comes from AIP_MODEL_DIR, which Vertex AI sets.
 Vertex AI mounts Cloud Storage at /gcs/<bucket>/, so plain file paths work there too.
 """
@@ -25,12 +26,16 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-from ranking.features import FEATURE_NAMES, build_features
-from training.gate import ship_gate
-from training.metrics import evaluate
+from case_ranking.build_features import FEATURE_NAMES, build_features
+from model_training.ship_gate import ship_gate
+from model_training.ranking_metrics import evaluate
+
+# ---------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------
 
 # The project folder (two levels up from this file).
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_FOLDER = Path(__file__).resolve().parent.parent
 
 # Share of weeks used for training and validation. The rest (15%) is for testing.
 TRAIN_SHARE = 0.70
@@ -75,13 +80,13 @@ EARLY_STOPPING_ROUNDS = 50
 # Step 1: load the data
 # ---------------------------------------------------------------------------
 
-def load_snapshot(data_dir: Path, prefix: str = "") -> pd.DataFrame:
+def load_snapshot(data_folder: Path, prefix: str = "") -> pd.DataFrame:
     """Read the cases and their outcomes, and join them into one table.
 
     The result has one row per case, with the true urgency label in "relevance_score".
     """
-    cases = pd.read_parquet(data_dir / f"{prefix}cases.parquet")
-    outcomes = pd.read_parquet(data_dir / f"{prefix}outcomes.parquet")
+    cases = pd.read_parquet(data_folder / f"{prefix}cases.parquet")
+    outcomes = pd.read_parquet(data_folder / f"{prefix}outcomes.parquet")
 
     # We only need the label from the outcomes table.
     labels = outcomes[["case_id", "relevance_score"]]
@@ -250,6 +255,12 @@ def hidden_critical_top3_rate(data: pd.DataFrame, scores: np.ndarray) -> float:
     return round(rate, 4)
 
 
+def effect_of(pair: tuple) -> float:
+    """Used by sort() below: sort (feature name, value) pairs by their value."""
+    feature_name, value = pair
+    return value
+
+
 def shap_values(model: xgb.Booster, data: pd.DataFrame) -> np.ndarray:
     """SHAP values: how much each feature pushed each case's score up or down.
 
@@ -292,7 +303,7 @@ def shap_examples(model: xgb.Booster, test: pd.DataFrame, scores: np.ndarray, co
             feature_effects.append((feature_name, effect))
 
         # Sort from the biggest upward push to the smallest, and keep the top 3.
-        feature_effects.sort(key=lambda pair: pair[1], reverse=True)
+        feature_effects.sort(key=effect_of, reverse=True)
         top_three = feature_effects[:3]
 
         top_reasons = []
@@ -325,7 +336,7 @@ def mean_absolute_shap(model: xgb.Booster, data: pd.DataFrame) -> dict:
     importance = []
     for column_number, feature_name in enumerate(FEATURE_NAMES):
         importance.append((feature_name, average_size[column_number]))
-    importance.sort(key=lambda pair: pair[1], reverse=True)
+    importance.sort(key=effect_of, reverse=True)
 
     result = {}
     for feature_name, value in importance:
@@ -337,23 +348,23 @@ def mean_absolute_shap(model: xgb.Booster, data: pd.DataFrame) -> dict:
 # Step 5: where to save the results
 # ---------------------------------------------------------------------------
 
-def resolve_output_dir(output_dir: str | None) -> Path:
+def choose_output_folder(output_folder: str | None) -> Path:
     """Choose the output folder.
 
-    1. If --output-dir was given, use it.
+    1. If --output-folder was given, use it.
     2. Else, on Vertex AI, use AIP_MODEL_DIR. Vertex AI gives it as gs://bucket/path,
        and mounts the bucket at /gcs/bucket/path, so we change the start of the path.
     3. Else, use models/local in the project folder.
     """
-    if output_dir:
-        return Path(output_dir)
+    if output_folder:
+        return Path(output_folder)
 
-    vertex_model_dir = os.environ.get("AIP_MODEL_DIR")
-    if vertex_model_dir:
-        local_path = vertex_model_dir.replace("gs://", "/gcs/", 1)
+    vertex_model_folder = os.environ.get("AIP_MODEL_DIR")
+    if vertex_model_folder:
+        local_path = vertex_model_folder.replace("gs://", "/gcs/", 1)
         return Path(local_path)
 
-    return PROJECT_ROOT / "models" / "local"
+    return PROJECT_FOLDER / "models" / "local"
 
 
 # ---------------------------------------------------------------------------
@@ -362,17 +373,18 @@ def resolve_output_dir(output_dir: str | None) -> Path:
 
 def main() -> None:
     # Read the command line options.
+    # argparse reads the options typed after the command, like --data-folder.
     parser = argparse.ArgumentParser(description="Train the case ranking models.")
-    parser.add_argument("--data-dir", default=str(PROJECT_ROOT / "data" / "synthetic"))
-    parser.add_argument("--output-dir", default=None)
-    args = parser.parse_args()
+    parser.add_argument("--data-folder", default=str(PROJECT_FOLDER / "data" / "synthetic"))
+    parser.add_argument("--output-folder", default=None)
+    options = parser.parse_args()
 
-    data_dir = Path(args.data_dir)
-    output_dir = resolve_output_dir(args.output_dir)
+    data_folder = Path(options.data_folder)
+    output_folder = choose_output_folder(options.output_folder)
 
     # 1. Load the main data and the golden set (2 extra weeks kept aside for a final check).
-    data = load_snapshot(data_dir)
-    golden = load_snapshot(data_dir, prefix="golden_")
+    data = load_snapshot(data_folder)
+    golden = load_snapshot(data_folder, prefix="golden_")
 
     # 2. Split by time and print what each part holds.
     splits = split_by_time(data)
@@ -445,25 +457,25 @@ def main() -> None:
     }
 
     # 6. Save the model and the reports.
-    output_dir.mkdir(parents=True, exist_ok=True)
-    xgboost_model.save_model(output_dir / "model.json")
+    output_folder.mkdir(parents=True, exist_ok=True)
+    xgboost_model.save_model(output_folder / "model.json")
 
     metrics_text = json.dumps(report, indent=2)
-    (output_dir / "metrics.json").write_text(metrics_text)
+    (output_folder / "metrics.json").write_text(metrics_text)
 
     features_text = json.dumps(FEATURE_NAMES, indent=2)
-    (output_dir / "features.json").write_text(features_text)
+    (output_folder / "features.json").write_text(features_text)
 
     examples = shap_examples(xgboost_model, test, test_scores)
     examples_text = json.dumps(examples, indent=2)
-    (output_dir / "shap_examples.json").write_text(examples_text)
+    (output_folder / "shap_examples.json").write_text(examples_text)
 
     # 7. Print a short summary.
     print("\nTest results (NDCG@10 | NDCG@3 | P@3 | MRR | hidden critical in top 3):")
     for model_name in ["baseline", "xgboost", "lightgbm"]:
-        m = results[model_name]["test"]
-        print(f"  {model_name:<9} {m['ndcg_at_10']:.4f} | {m['ndcg_at_3']:.4f} | {m['precision_at_3']:.4f} | "
-              f"{m['mrr']:.4f} | {m['hidden_critical_top3_rate']:.1%}")
+        marks = results[model_name]["test"]
+        print(f"  {model_name:<9} {marks['ndcg_at_10']:.4f} | {marks['ndcg_at_3']:.4f} | "
+              f"{marks['precision_at_3']:.4f} | {marks['mrr']:.4f} | {marks['hidden_critical_top3_rate']:.1%}")
 
     if gate["passed"]:
         gate_result = "PASSED"
@@ -471,7 +483,7 @@ def main() -> None:
         gate_result = "NOT PASSED"
     print(f"\nShip gate: gain {gate['gain']:+.4f}, closes {gate['gap_closed']:.0%} of the room (need 25%), "
           f"95% interval {gate['gain_95_interval']} (must be above 0) -> {gate_result}")
-    print(f"Saved model and reports to {output_dir}")
+    print(f"Saved model and reports to {output_folder}")
 
 
 if __name__ == "__main__":

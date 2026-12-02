@@ -1,6 +1,6 @@
-"""Load the trained ranking model and use it to rank cases.
+"""Load the trained model and use it to rank cases, most urgent first.
 
-The API (Phase 3) calls two functions from this file:
+The API calls two functions from this file:
 1. load_model()  once, when the API starts.
 2. rank_cases()  every time an agent asks for a ranking.
 
@@ -16,9 +16,11 @@ from pathlib import Path
 import pandas as pd
 import xgboost as xgb
 
-from ranking.features import build_features
-from ranking.reasons import top_reasons
+from case_ranking.build_features import build_features
+from case_ranking.explain_scores import top_reasons
 
+
+# ---- Load the model ----
 
 def load_model(model_path: Path) -> xgb.Booster:
     """Read the saved XGBoost model file (model.json) from disk."""
@@ -50,6 +52,8 @@ def number_of_trees_to_use(model: xgb.Booster) -> int:
     return int(best_iteration) + 1
 
 
+# ---- Turn a raw score into 0 to 100 ----
+
 def to_urgency_score(raw_score: float) -> int:
     """Turn the model's raw score into a number from 0 to 100, for people to read.
 
@@ -64,6 +68,8 @@ def to_urgency_score(raw_score: float) -> int:
     squeezed = 1 / (1 + math.exp(-raw_score))
     return round(squeezed * 100)
 
+
+# ---- Rank a list of cases ----
 
 def raw_score_of(ranked_case: dict) -> float:
     """Used by sort() below: sort the cases by their raw score."""

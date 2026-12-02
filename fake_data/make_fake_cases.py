@@ -1,4 +1,4 @@
-"""Synthetic data generator: open immigration cases and what happened to them.
+"""Make the fake immigration cases, and what happened to each one later.
 
 How the data is built, in short:
 1. Time is split into weeks. Every Monday at 09:00 each agent ranks their open cases.
@@ -9,8 +9,8 @@ How the data is built, in short:
    Delay signals push a case toward a missed date, with some randomness.
 4. The 0 to 3 relevance label comes from that outcome. It is the training target.
 
-Run:  python -m data_gen.generate                 (writes Parquet files only)
-      python -m data_gen.generate --load-mongo    (also loads MongoDB Atlas)
+Run:  python -m fake_data.make_fake_cases                 (writes Parquet files only)
+      python -m fake_data.make_fake_cases --load-mongo    (also loads MongoDB Atlas)
 
 Note on randomness: `rng` is a random number generator with a fixed seed, so the same
 seed always gives the same data. Every call like rng.random() takes the next random
@@ -23,8 +23,9 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
-from app import config
-from data_gen import reference as ref
+from api import settings
+from api.database import get_database
+from fake_data import fake_data_choices as choices
 
 # Main data: 52 weekly ranking Mondays. The golden set uses the 2 weeks after them,
 # so it never overlaps with training data.
@@ -48,7 +49,7 @@ DELAY_NOISE_SD = 5  # Randomness, so the outcome is never fully predictable.
 # date and 45% were "critical", which is not realistic. With it: about 17% and 22%.
 DELAY_PLANNED_BUFFER_DAYS = 15
 
-OUTPUT_DIR = config.PROJECT_ROOT / "data" / "synthetic"
+OUTPUT_FOLDER = settings.PROJECT_FOLDER / "data" / "synthetic"
 
 
 # ---------------------------------------------------------------------------
@@ -85,8 +86,8 @@ def build_law_changes(seed: int = WORLD_SEED) -> dict:
     span_days = (last_day - first_day).days
 
     law_changes = {}
-    for country in ref.DESTINATION_WEIGHTS:
-        for visa_type in ref.VISA_TYPE_WEIGHTS:
+    for country in choices.DESTINATION_WEIGHTS:
+        for visa_type in choices.VISA_TYPE_WEIGHTS:
             # How many changes: usually 0 or 1 (a Poisson draw with average 0.6).
             change_count = rng.poisson(0.6)
 
@@ -102,7 +103,7 @@ def build_law_changes(seed: int = WORLD_SEED) -> dict:
 
 def date_or_none(snapshot_at: datetime, days: int, hour: int = 0):
     """Turn "days from the snapshot" into a date, or None when there is no date."""
-    if days == ref.NO_DATE_DAYS:
+    if days == choices.NO_DATE_DAYS:
         return None
     start_of_day = snapshot_at.replace(hour=hour, minute=0)
     return start_of_day + timedelta(days=days)
@@ -122,7 +123,7 @@ def generate_hard_dates(rng, residence_status: str, case_type: str) -> dict:
     else:
         chance_of_appointment = 0.05
 
-    embassy = ref.NO_DATE_DAYS
+    embassy = choices.NO_DATE_DAYS
     if rng.random() < chance_of_appointment:
         overdue = rng.random() < 0.03
         if overdue:
@@ -131,14 +132,14 @@ def generate_hard_dates(rng, residence_status: str, case_type: str) -> dict:
             embassy = int(rng.integers(0, 46))   # today to 45 days ahead
 
     # Earliest expiry among passport, contract and health insurance.
-    expiry = ref.NO_DATE_DAYS
+    expiry = choices.NO_DATE_DAYS
     if rng.random() < 0.35:
         expiry = 1 + int(rng.exponential(40))
         expiry = min(expiry, 365)
 
     # Job start and travel dates.
-    job_start = ref.NO_DATE_DAYS
-    travel = ref.NO_DATE_DAYS
+    job_start = choices.NO_DATE_DAYS
+    travel = choices.NO_DATE_DAYS
     if case_type in ("new application", "change of employer"):
         if rng.random() < 0.7:
             job_start = int(rng.integers(7, 91))
@@ -152,7 +153,7 @@ def generate_hard_dates(rng, residence_status: str, case_type: str) -> dict:
             travel = int(rng.integers(10, 121))
 
     # Permit deadline: always for renewals and employer changes, sometimes for others.
-    deadline = ref.NO_DATE_DAYS
+    deadline = choices.NO_DATE_DAYS
     if case_type in ("renewal", "change of employer"):
         overdue = rng.random() < 0.03
         if overdue:
@@ -185,7 +186,7 @@ def pick_status(rng, waiting_for_employer, background_status, missing_count, emb
         if rng.random() < 0.7:
             return "waiting for document"
 
-    has_future_embassy_date = 0 < embassy_days < ref.NO_DATE_DAYS
+    has_future_embassy_date = 0 < embassy_days < choices.NO_DATE_DAYS
     if has_future_embassy_date:
         if rng.random() < 0.5:
             return "waiting for embassy"
@@ -235,11 +236,11 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
     created_at = created_at.replace(second=0, microsecond=0)
 
     # --- Who and where ---
-    destination = pick(rng, ref.DESTINATION_WEIGHTS)
-    origin = pick(rng, ref.ORIGIN_WEIGHTS)
-    residence_status = pick(rng, ref.RESIDENCE_STATUS_WEIGHTS)
+    destination = pick(rng, choices.DESTINATION_WEIGHTS)
+    origin = pick(rng, choices.ORIGIN_WEIGHTS)
+    residence_status = pick(rng, choices.RESIDENCE_STATUS_WEIGHTS)
 
-    visa_type = pick(rng, ref.VISA_TYPE_WEIGHTS)
+    visa_type = pick(rng, choices.VISA_TYPE_WEIGHTS)
     if visa_type == "Highly Skilled Migrant" and destination != "Netherlands":
         visa_type = "work permit"  # Highly Skilled Migrant is a Dutch permit.
     if visa_type == "EU Blue Card" and destination == "Norway":
@@ -261,7 +262,7 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
     else:
         # Living in another EU country than the destination.
         other_eu = []
-        for country in ref.EU_RESIDENCE_COUNTRIES:
+        for country in choices.EU_RESIDENCE_COUNTRIES:
             if country != destination:
                 other_eu.append(country)
         current_country = str(rng.choice(other_eu))
@@ -273,10 +274,10 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
 
     # --- Documents ---
     documents_total = int(rng.integers(3, 9))  # 3 to 8 documents
-    missing_count = int(pick(rng, ref.MISSING_COUNT_WEIGHTS))
+    missing_count = int(pick(rng, choices.MISSING_COUNT_WEIGHTS))
     missing_count = min(missing_count, documents_total)
 
-    missing_documents = rng.choice(ref.DOCUMENT_NAMES, missing_count, replace=False)
+    missing_documents = rng.choice(choices.DOCUMENT_NAMES, missing_count, replace=False)
     missing_list = []
     for document in missing_documents:
         missing_list.append(str(document))
@@ -284,7 +285,7 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
     info_requested = bool(rng.random() < 0.15 + 0.1 * missing_count)
 
     # --- Delay signals ---
-    embassy_wait = round(ref.EMBASSY_WAIT_BASE_DAYS[destination] * ref.EMBASSY_WAIT_VISA_FACTOR[visa_type])
+    embassy_wait = round(choices.EMBASSY_WAIT_BASE_DAYS[destination] * choices.EMBASSY_WAIT_VISA_FACTOR[visa_type])
 
     # Did the law change in the 90 days before the snapshot?
     law_changed = False
@@ -294,7 +295,7 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
             law_changed = True
             break
 
-    background_status = pick(rng, ref.BACKGROUND_CHECK_WEIGHTS)
+    background_status = pick(rng, choices.BACKGROUND_CHECK_WEIGHTS)
     waiting_for_employer = bool(rng.random() < 0.2)
 
     # --- Activity and effort ---
@@ -322,7 +323,7 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
     # These three use random numbers, so they are made in this fixed order.
     status = pick_status(rng, waiting_for_employer, background_status, missing_count, days["embassy"])
     priority_flag = past_priority_flag(rng, nearest)
-    language = pick(rng, ref.LANGUAGE_WEIGHTS)
+    language = pick(rng, choices.LANGUAGE_WEIGHTS)
 
     case = {
         "case_id": case_id,
@@ -376,7 +377,7 @@ def generate_case(rng, case_id: str, agent_id: str, snapshot_at: datetime,
     )
 
     # The case missed a date if it has a date and the delay is longer than the time left.
-    has_a_date = nearest != ref.NO_DATE_DAYS
+    has_a_date = nearest != choices.NO_DATE_DAYS
     missed = bool(has_a_date and hidden_delay_days > nearest)
 
     # Chance that the case was escalated (a complaint or a manager stepping in).
@@ -415,7 +416,7 @@ def generate_dataset(case_count: int, first_monday: datetime, week_count: int,
 
     # Give each case a random week and a random agent.
     week_numbers = rng.integers(0, week_count, case_count)
-    agent_numbers = rng.integers(0, len(ref.AGENT_IDS), case_count)
+    agent_numbers = rng.integers(0, len(choices.AGENT_IDS), case_count)
 
     # Sort by week, then by agent, so case IDs grow with time.
     # np.lexsort sorts by the LAST key first, so week is the main sort key here.
@@ -429,7 +430,7 @@ def generate_dataset(case_count: int, first_monday: datetime, week_count: int,
         case_id = f"{id_prefix}-{case_number:04d}"   # Example: CASE-0001
 
         snapshot_at = first_monday + timedelta(weeks=int(week_numbers[index]))
-        agent_id = ref.AGENT_IDS[int(agent_numbers[index])]
+        agent_id = choices.AGENT_IDS[int(agent_numbers[index])]
 
         case, outcome = generate_case(rng, case_id, agent_id, snapshot_at, law_changes)
         cases.append(case)
@@ -437,10 +438,12 @@ def generate_dataset(case_count: int, first_monday: datetime, week_count: int,
     return cases, outcomes
 
 
+# ---------------------------------------------------------------------------
+# Save the cases
+# ---------------------------------------------------------------------------
+
 def load_into_mongo(datasets: dict, replace: bool) -> None:
     """Insert each list of documents into its MongoDB collection."""
-    from app.db import get_database
-
     database = get_database()
     for name, documents in datasets.items():
         collection = database[name]
@@ -457,8 +460,13 @@ def load_into_mongo(datasets: dict, replace: bool) -> None:
         print(f"MongoDB: {name:<16} {len(documents):>5} documents")
 
 
+# ---------------------------------------------------------------------------
+# Run from the command line
+# ---------------------------------------------------------------------------
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate synthetic immigration cases.")
+    # argparse reads the options typed after the command, like --load-mongo.
+    parser = argparse.ArgumentParser(description="Make fake immigration cases.")
     parser.add_argument("--cases", type=int, default=5000)
     parser.add_argument("--golden", type=int, default=200)
     parser.add_argument("--seed", type=int, default=42)
@@ -478,12 +486,12 @@ def main() -> None:
         "golden_outcomes": golden_outcomes,
     }
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
     for name, documents in datasets.items():
         table = pd.DataFrame(documents)
 
         # Parquet is the source for training.
-        table.to_parquet(OUTPUT_DIR / f"{name}.parquet", index=False)
+        table.to_parquet(OUTPUT_FOLDER / f"{name}.parquet", index=False)
 
         # CSV is a copy for reading in a spreadsheet.
         # A CSV cell cannot hold a list, so join the missing documents into one text value.
@@ -493,7 +501,7 @@ def main() -> None:
             for document_list in readable["documents_missing_list"]:
                 joined.append("; ".join(document_list))
             readable["documents_missing_list"] = joined
-        readable.to_csv(OUTPUT_DIR / f"{name}.csv", index=False)
+        readable.to_csv(OUTPUT_FOLDER / f"{name}.csv", index=False)
 
         print(f"File:    {name:<16} {len(documents):>5} rows -> data/synthetic/{name}.parquet and .csv")
 

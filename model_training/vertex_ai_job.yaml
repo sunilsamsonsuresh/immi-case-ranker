@@ -11,7 +11,7 @@ workerPoolSpecs:
     args:
     - >-
       pip install /gcs/gcp-projects-dev-516409-immi-ranker/packages/immi_case_ranker-0.1.0.tar.gz
-      && python -m training.train --data-dir /gcs/gcp-projects-dev-516409-immi-ranker/data/v1
+      && python -m model_training.train_model --data-folder /gcs/gcp-projects-dev-516409-immi-ranker/data/v1
 # Where the model is saved. Vertex AI turns this into AIP_MODEL_DIR (.../run-001/model/).
 baseOutputDirectory:
   outputUriPrefix: gs://gcp-projects-dev-516409-immi-ranker/runs/run-001

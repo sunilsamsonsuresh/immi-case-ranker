@@ -1,4 +1,4 @@
-"""Ranking metrics: marks that say how good a sorted list is.
+"""Ranking metrics: the marks that say how good a sorted list of cases is (NDCG and others).
 
 A ranking group is one agent's open cases on one Monday. Inside a group we sort the
 cases by model score (highest first) and ask: are the truly urgent cases near the top?
@@ -17,6 +17,8 @@ import pandas as pd
 RELEVANT_MIN_LABEL = 2
 
 
+# ---- Sort the labels by score ----
+
 def labels_in_score_order(labels, scores) -> np.ndarray:
     """Return the labels sorted by score, highest score first.
 
@@ -30,6 +32,8 @@ def labels_in_score_order(labels, scores) -> np.ndarray:
     order = np.argsort(-scores, kind="stable")
     return labels[order]
 
+
+# ---- The metrics for one list ----
 
 def dcg(ranked_labels, k: int) -> float:
     """Discounted cumulative gain: the "coins" a sorted list earns in its top k places.
@@ -92,6 +96,8 @@ def reciprocal_rank(labels, scores):
             return 1.0 / place
     return None
 
+
+# ---- The metrics for many lists, averaged ----
 
 def evaluate(groups: pd.Series, labels: pd.Series, scores) -> dict:
     """Calculate every metric for every ranking group, then average each metric.

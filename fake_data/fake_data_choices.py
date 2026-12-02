@@ -1,5 +1,6 @@
-"""Fixed lists and numbers that the synthetic data generator uses.
+"""The choices the fake data is made from: countries, visa types, agents, and how often each appears.
 
+make_fake_cases.py picks from these lists. Nothing in this file runs by itself.
 All values are invented, but chosen to look like real EU immigration work.
 Each dictionary maps a value to its weight. A bigger weight means "appears more often".
 """

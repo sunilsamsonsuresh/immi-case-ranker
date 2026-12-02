@@ -153,6 +153,8 @@ Phase 0 added `app/` and `tests/`. Phase 1 added `data_gen/`. The rest are added
 | Phase 2: train locally | Develop locally, real training run on Vertex AI | You asked for Vertex AI. Local first keeps cloud runs few and cheap |
 | Vertex AI Model Monitoring | Own weekly drift check: BigQuery + Cloud Run Job | Vertex AI Model Monitoring needs a deployed Vertex endpoint, which bills every hour, even with no traffic |
 | Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
+| Register the model right after training | Register `ranking-v1` when the API Docker image exists (Cloud Run phase) | The registry needs a serving container. Google's XGBoost container supports only XGBoost 2.1 and `model.bst`; our model is XGBoost 3.2 `model.json`, served by our own FastAPI image |
+| Prebuilt Vertex AI training container (Python 3.10) | Plain `python:3.11` image, with exact `==` versions in `pyproject.toml` | The cloud run uses the same Python and library versions as the Mac |
 | Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`training/gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |
 
 ## 8. How the training label is made (decided in Phase 1)

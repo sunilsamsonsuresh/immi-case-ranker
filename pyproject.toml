@@ -1,0 +1,24 @@
+# Settings for packaging our training code, so Vertex AI can install and run it.
+
+[project]
+name = "immi-case-ranker"
+version = "0.1.0"
+requires-python = "==3.11.*"
+# Libraries the training script needs, pinned to the exact versions we tested on the Mac.
+# "==" means "this version only", so Vertex AI installs the same code we tested.
+dependencies = [
+    "numpy==2.4.6",
+    "pandas==3.1.2",
+    "pyarrow==26.0.1",
+    "xgboost==3.2.0",
+    "lightgbm==4.7.0",
+]
+
+[build-system]
+# The tool that builds the package.
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# Only these two folders go in the package. The API and data generator are not needed for training.
+packages = ["ranking", "training"]

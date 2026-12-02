@@ -9,6 +9,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 
+# Package build output (made by "uv build")
+dist/
+*.egg-info/
+
 # Generated data and trained models. Large files stay out of git.
 data/
 models/

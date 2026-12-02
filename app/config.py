@@ -16,6 +16,10 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "immi_case_ranker")
 
+# The model the API serves. Default: the Vertex AI training run that passed the ship gate.
+# The folder name ("run-001") is reported as the model version in every ranking.
+MODEL_PATH = Path(os.getenv("MODEL_PATH", str(PROJECT_ROOT / "models" / "run-001" / "model.json")))
+
 
 def get_mongodb_uri() -> str:
     """Return the MongoDB connection string, or "" if it is not set.

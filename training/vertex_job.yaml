@@ -1,0 +1,17 @@
+# Instructions for one Vertex AI training run.
+workerPoolSpecs:
+- machineSpec:
+    machineType: e2-standard-4        # 4 CPUs, 16 GB memory. Cheap, and enough for 5,000 cases.
+  replicaCount: 1                     # One machine only.
+  containerSpec:
+    imageUri: python:3.11             # Plain Python 3.11 from Docker Hub.
+    command:
+    - bash
+    - -c
+    args:
+    - >-
+      pip install /gcs/gcp-projects-dev-516409-immi-ranker/packages/immi_case_ranker-0.1.0.tar.gz
+      && python -m training.train --data-dir /gcs/gcp-projects-dev-516409-immi-ranker/data/v1
+# Where the model is saved. Vertex AI turns this into AIP_MODEL_DIR (.../run-001/model/).
+baseOutputDirectory:
+  outputUriPrefix: gs://gcp-projects-dev-516409-immi-ranker/runs/run-001

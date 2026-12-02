@@ -97,9 +97,10 @@ The model learns: inside this group, which case should come first.
 
 ### Flow C: Feedback (Phase 4)
 
-1. The agent says "agree" or "disagree" with a rank, with an optional note.
-2. `POST /feedback` saves it to Atlas `feedback`.
-3. The weekly check computes agent agreement. Below 70 percent for 3 days gives an alert.
+1. The agent picks one case from a ranking they got from `/rank` (by `prediction_id` and `case_id`).
+2. They say "agree" or "disagree". On "disagree" they must also say `more_urgent` or `less_urgent`. A note (up to 500 characters) is optional.
+3. `POST /feedback` saves it to Atlas `feedback`, with a copy of the case's rank and urgency score. One answer per case per ranking: a new answer replaces the old one.
+4. The weekly check computes agent agreement. Below 70 percent for 3 days gives an alert.
 
 ### Flow D: Retraining and promotion (Phase 8)
 
@@ -155,6 +156,7 @@ immi-case-ranker/
 | Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
 | Register the model right after training | Register `ranking-v1` when the API Docker image exists (Cloud Run phase) | The registry needs a serving container. Google's XGBoost container supports only XGBoost 2.1 and `model.bst`; our model is XGBoost 3.2 `model.json`, served by our own FastAPI image |
 | Prebuilt Vertex AI training container (Python 3.10) | Plain `python:3.11` image, with exact `==` versions in `pyproject.toml` | The cloud run uses the same Python and library versions as the Mac |
+| Feedback: agree or disagree, with a note | "disagree" must also say `more_urgent` or `less_urgent` | A plain "disagree" does not say what the right answer is, so Phase 8 retraining could hardly use it |
 | Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`model_training/ship_gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |
 
 ## 8. How the training label is made (decided in Phase 1)

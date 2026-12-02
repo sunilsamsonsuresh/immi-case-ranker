@@ -37,7 +37,7 @@ All the data is fake. There is no real customer data anywhere.
 - `vertex_ai_job.yaml`: the instructions for a training run on Vertex AI
 
 **`api/`**
-- `api_server.py`: the endpoints `GET /health` and `POST /rank`
+- `api_server.py`: the endpoints `GET /health`, `POST /rank` and `POST /feedback`
 - `database.py`: everything the API does with MongoDB Atlas
 - `settings.py`: reads the settings from the `.env` file
 
@@ -64,5 +64,5 @@ Run each command from this project folder, with the virtual environment active.
 | Fake data files | `data/synthetic/` | No |
 | The model the API uses | `models/run-001/` (copied from the bucket) | No |
 | Secrets (database password) | `.env` (see `.env.example`) | Never |
-| Cases and saved rankings | MongoDB Atlas | No |
+| Cases, saved rankings and agent feedback | MongoDB Atlas | No |
 | Training data and model runs | Google Cloud Storage bucket | No |

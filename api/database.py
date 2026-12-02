@@ -4,8 +4,12 @@
 - check_database()     answer "is the database there?" for /health
 - load_latest_cases()  read one agent's open cases
 - save_prediction()    save one ranking
+- load_prediction()    read one saved ranking back, by its id
+- save_feedback()      save an agent's feedback on one case of a ranking
 """
 
+from bson import ObjectId
+from bson.errors import InvalidId
 from pymongo import DESCENDING, MongoClient
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
@@ -106,3 +110,44 @@ def save_prediction(prediction: dict) -> str:
     document = dict(prediction)
     result = predictions_collection.insert_one(document)
     return str(result.inserted_id)
+
+
+# ---- Read a saved ranking ----
+
+def load_prediction(prediction_id: str) -> dict | None:
+    """Return one saved ranking, or None if there is no ranking with this id.
+
+    MongoDB ids are not plain text: they are ObjectId values, like
+    ObjectId("6750a1b2c3d4e5f601234567"). So the text id must be turned into one first.
+    """
+    try:
+        mongo_id = ObjectId(prediction_id)
+    except InvalidId:
+        # The text is not a valid MongoDB id, so no ranking can have it.
+        return None
+
+    predictions_collection = get_database()["predictions"]
+    found_prediction = predictions_collection.find_one({"_id": mongo_id})
+    return found_prediction
+
+
+# ---- Save feedback ----
+
+def save_feedback(feedback: dict) -> None:
+    """Save an agent's feedback on one case of one ranking to the "feedback" collection.
+
+    An agent gives one answer per case per ranking. If they send feedback for the
+    same case again, the new answer replaces the old one (they changed their mind).
+    """
+    feedback_collection = get_database()["feedback"]
+
+    # Which earlier feedback this one replaces, if there is one.
+    same_case_same_ranking = {
+        "prediction_id": feedback["prediction_id"],
+        "case_id": feedback["case_id"],
+    }
+
+    # replace_one(..., upsert=True) means: replace the matching document,
+    # or add a new one if none matches. Give it a copy, so the caller's dict is unchanged.
+    document = dict(feedback)
+    feedback_collection.replace_one(same_case_same_ranking, document, upsert=True)

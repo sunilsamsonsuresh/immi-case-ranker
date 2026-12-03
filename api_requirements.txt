@@ -1,0 +1,22 @@
+# The libraries the API needs inside its Docker image, and nothing more.
+# "==" means "this version only": the same versions we tested on the Mac.
+# (requirements.txt is the bigger list for working on your Mac.)
+
+# The web API
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4
+
+# MongoDB Atlas driver, and the .env reader that api/settings.py imports
+pymongo==4.20.2
+python-dotenv==1.2.4
+
+# Reading cases and scoring them with the model (same versions as pyproject.toml)
+numpy==2.4.6
+pandas==3.1.2
+pyarrow==26.0.1
+
+# xgboost-cpu is the official CPU-only build of XGBoost: same version, same code for CPUs.
+# The normal "xgboost" package also brings ~400 MB of NVIDIA graphics-card files on Linux,
+# which the API never uses. Training (pyproject.toml) still uses the normal package.
+xgboost-cpu==3.2.0

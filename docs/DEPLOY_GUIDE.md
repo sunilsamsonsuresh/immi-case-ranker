@@ -1,0 +1,442 @@
+# Deploy Guide: Put the Model and the API on Google Cloud Run
+
+This guide is for a new person. It works on **macOS** and on **Windows**.
+Read the steps in order. Do one step at a time.
+
+**Status:** Steps 1 to 10 and Step 12 were done and tested in this project, on macOS.
+Step 11 is the plan. It is not tested yet.
+The Windows commands are not tested yet.
+
+---
+
+## The idea in one picture
+
+You have 2 things on your computer:
+
+- **The model.** A file that gives each case an urgency score (`models/run-001/model.json`).
+- **The API.** A program that reads the cases, uses the model and sends back a ranked list.
+
+At this time, they run only on your computer. If your computer is off, the API is off.
+We want the API to run on Google's computers. Then it runs all the time, for other people too.
+
+**The plan, as a house move:**
+
+1. Pack the API and the model into a **sealed box** (a Docker image).
+2. Put the box on a **shelf** at Google (Artifact Registry).
+3. Put the database password in a **safe** (Secret Manager).
+4. Make a **key card** for the worker (a service account). The card opens only the safe.
+5. Ask a **worker** to open the box and start the API (Cloud Run).
+
+```
+Your computer                     Google Cloud (Belgium)
+-------------                     ----------------------
+Dockerfile  --build-->  box  --push-->  Shelf (Artifact Registry)
+                                             |
+                                             v
+                     Safe (Secret Manager) -> Worker (Cloud Run) -> the API on the internet
+                                             ^
+                                        key card (service account)
+```
+
+---
+
+## Words you need
+
+| Word | What it is | Analogy |
+|---|---|---|
+| Docker image | One package with the code, the tools and the model | A sealed box |
+| Dockerfile | The instructions that make the box | A recipe |
+| `.dockerignore` | The files that must not go into the box | A "do not pack" list |
+| Artifact Registry | Google's store for Docker images | A shelf |
+| Tag | A short name on one image, for example `v1` | A label on the box |
+| Secret Manager | Google's store for passwords | A safe |
+| Service account | An ID for a program, not for a person | A key card |
+| Cloud Run | The Google service that runs the box | A worker who opens the box and starts the machine |
+| Region | The place where Google keeps your things | The city of the warehouse |
+
+---
+
+## Names used in this guide
+
+Change these names if your project is different.
+
+| Name | Value in this project |
+|---|---|
+| Project ID | `gcp-projects-dev-516409` |
+| Region | `europe-west1` (Belgium) |
+| Shelf (repository) | `immi-api` |
+| Box name and label | `immi-api:v1` |
+| Secret | `mongodb-uri` |
+| Key card (service account) | `immi-api-runner` |
+| Cloud Run service | `immi-api` |
+
+The full address of the box is:
+
+```
+europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:v1
+   (Belgium shelves)          (project)              (shelf) (box : label)
+```
+
+---
+
+## About the commands
+
+- **macOS:** use the **Terminal** app.
+- **Windows:** use **PowerShell**. (Start menu, then type "PowerShell".)
+- Run all commands from the project folder.
+- Each command is on **one line**. Copy the full line.
+- Most commands are the **same on both systems**. Where they are different, the guide shows 2 versions.
+
+---
+
+## Step 0: Before you start
+
+Do these things one time only.
+
+1. **Install the Google Cloud CLI** (the `gcloud` command).
+   Get it from https://cloud.google.com/sdk/docs/install. Choose macOS or Windows.
+2. **Install Docker Desktop.**
+   Get it from https://www.docker.com/products/docker-desktop. Choose macOS or Windows.
+3. **Set a budget alert** in the Google Cloud console: Billing, then Budgets & alerts.
+   Use a small budget, for example 5 USD. An alert warns you. It does not stop the cost.
+4. **Log in and choose your project:**
+
+   ```
+   gcloud auth login
+   ```
+
+   ```
+   gcloud config set project gcp-projects-dev-516409
+   ```
+
+**Check:** `gcloud --version` and `docker --version` both show a version number.
+
+---
+
+## Step 1: Write the recipe (Dockerfile)
+
+The `Dockerfile` is in the project folder. It has 4 steps:
+
+1. Start with a small Linux system with Python 3.11.
+2. Install the libraries in `api_requirements.txt`.
+3. Copy the code (`api/`, `case_ranking/`) and the model (`models/run-001/`).
+4. Start the API on the port that Cloud Run gives (8080).
+
+The `.dockerignore` file is the "do not pack" list.
+**It must have `.env` in it.** The `.env` file has the database password.
+**A password must never go into the box.**
+
+**Tip: make the box small.** Put only the libraries that the API needs in `api_requirements.txt`.
+For XGBoost, use `xgboost-cpu`. The normal `xgboost` package adds about 400 MB of graphics card files.
+
+---
+
+## Step 2: Build the box and test it on your computer
+
+1. Start **Docker Desktop**. Wait until it shows "running".
+2. Build the box:
+
+   ```
+   docker build -t immi-api .
+   ```
+
+3. Open the box and start the API:
+
+   ```
+   docker run --rm -p 8080:8080 --env-file .env immi-api
+   ```
+
+4. In your browser, open http://localhost:8080/docs. Try `GET /health`.
+5. Stop the API with **Ctrl + C**.
+
+**Check:** `/health` shows `"database": "connected"`.
+
+**If the database is "unreachable":** look at your `.env` file.
+Remove the quote marks (`"`) around the values. Docker keeps the quote marks. Python does not.
+
+```
+Wrong:  MONGODB_URI="mongodb+srv://..."
+Right:  MONGODB_URI=mongodb+srv://...
+```
+
+---
+
+## Step 3: Make a shelf at Google
+
+Turn on the shelf service:
+
+```
+gcloud services enable artifactregistry.googleapis.com
+```
+
+Make the shelf:
+
+```
+gcloud artifacts repositories create immi-api --repository-format=docker --location=europe-west1 --description="Docker images for the immi-case-ranker API"
+```
+
+**Check:** the output ends with `Created repository [immi-api].`
+
+---
+
+## Step 4: Let Docker use the shelf
+
+The shelf is private. This command lets Docker use your Google login for the shelf:
+
+```
+gcloud auth configure-docker europe-west1-docker.pkg.dev
+```
+
+At the question `Do you want to continue (Y/n)?`, type **Y** and push Enter.
+
+**Check:** the output ends with `Docker configuration file updated.`
+
+---
+
+## Step 5: Build the box for Google's computers
+
+Google's computers use Intel or AMD chips (`amd64`).
+A Mac with an Apple chip makes boxes for a different chip type. Those boxes do not start at Google.
+So always build with `--platform linux/amd64`. This is also correct on Windows.
+
+```
+docker build --platform linux/amd64 -t europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:v1 .
+```
+
+On a Mac with an Apple chip, this build is slower (2 to 5 minutes). This is normal.
+
+---
+
+## Step 6: Put the box on the shelf
+
+```
+docker push europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:v1
+```
+
+**Check:** in the Google Cloud console, open Artifact Registry, then `immi-api`.
+You see the box.
+
+**Why 2 rows?** You see 2 rows for 1 box:
+
+- One row has the label `v1`. It is a very small note that points to the box.
+- One row has no label and a size (about 200 MB). This is the real box.
+
+Nothing is stored two times. **Do not delete the row without a label.**
+
+---
+
+## Step 7: Put the password in the safe
+
+Turn on the safe service:
+
+```
+gcloud services enable secretmanager.googleapis.com
+```
+
+Copy the database address from `.env` into the safe.
+The command reads the value from `.env`, so the password does not show on the screen.
+
+**macOS:**
+
+```
+grep '^MONGODB_URI=' .env | cut -d= -f2- | tr -d '\n' | gcloud secrets create mongodb-uri --replication-policy=user-managed --locations=europe-west1 --data-file=-
+```
+
+**Windows (PowerShell):** run these 3 lines one after the other.
+They write the value to a temporary file, put the file in the safe, and then delete the file.
+
+```
+(Select-String -Path .env -Pattern '^MONGODB_URI=').Line -replace '^MONGODB_URI=', '' | Set-Content -NoNewline -Path mongodb_uri.txt
+```
+
+```
+gcloud secrets create mongodb-uri --replication-policy=user-managed --locations=europe-west1 --data-file=mongodb_uri.txt
+```
+
+```
+Remove-Item mongodb_uri.txt
+```
+
+**Check:**
+
+```
+gcloud secrets list
+```
+
+You see `mongodb-uri`.
+
+---
+
+## Step 8: Make a key card for the API
+
+If you give Cloud Run no key card, it uses Google's default card.
+The default card opens almost everything in your project.
+So we make a card that opens **only the safe**.
+
+Make the card:
+
+```
+gcloud iam service-accounts create immi-api-runner --display-name="Runs the immi-case-ranker API on Cloud Run"
+```
+
+Let the card read the secret, and nothing more:
+
+```
+gcloud secrets add-iam-policy-binding mongodb-uri --member="serviceAccount:immi-api-runner@gcp-projects-dev-516409.iam.gserviceaccount.com" --role="roles/secretmanager.secretAccessor"
+```
+
+**Check:** the output shows `role: roles/secretmanager.secretAccessor` and the card's name.
+
+---
+
+## Step 9: Start the API on Cloud Run
+
+Turn on Cloud Run:
+
+```
+gcloud services enable run.googleapis.com
+```
+
+Start the API:
+
+```
+gcloud run deploy immi-api --image=europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:v1 --region=europe-west1 --service-account=immi-api-runner@gcp-projects-dev-516409.iam.gserviceaccount.com --set-secrets=MONGODB_URI=mongodb-uri:latest --set-env-vars=MONGODB_DB_NAME=immi_case_ranker --no-allow-unauthenticated --memory=1Gi --cpu=1 --min-instances=0 --max-instances=1
+```
+
+What the parts do:
+
+| Part | What it does |
+|---|---|
+| `--image=...:v1` | Which box to open |
+| `--service-account=...` | Gives the worker the key card |
+| `--set-secrets=MONGODB_URI=mongodb-uri:latest` | Takes the password from the safe. The API reads it as `MONGODB_URI` |
+| `--no-allow-unauthenticated` | **Private.** Only people with access to your project can call the API |
+| `--min-instances=0` | When nobody uses the API, nothing runs. The cost is zero |
+| `--max-instances=1` | Never more than 1 copy. The cost cannot grow by surprise |
+
+**Check:** the output ends with a **Service URL**, like `https://immi-api-....europe-west1.run.app`.
+
+**If you get "The service has encountered an internal error":** wait 5 minutes and run the same command again.
+Google needs some minutes to share a new key card (Step 8) with all its systems.
+In this project, the first try failed and the second try worked.
+
+---
+
+## Step 10: Let the API reach the database, and test it
+
+### 10.1: Let Atlas accept Cloud Run
+
+Atlas lets in only the internet addresses (IP addresses) on its **IP Access List**.
+Your computer's address is on the list. Cloud Run's address is not.
+Cloud Run also has no fixed address. It uses a different Google address each time.
+
+1. Open https://cloud.mongodb.com and go to your project.
+2. Open **Network Access** (or **Database & Network Access**, then **IP Access List**).
+3. Click **Add IP Address**, then **Allow Access from Anywhere** (`0.0.0.0/0`), then **Confirm**.
+4. Wait until the status changes from **Pending** to **Active** (about 1 minute).
+
+The database password still protects the database.
+
+### 10.2: Choose who can call the API
+
+The API is **private** after Step 9. A browser shows **"Error: Forbidden"**. This is correct: the lock works.
+You have 2 choices.
+
+**Choice A: private tunnel (safe).** Only you can use it. The same command on both systems:
+
+```
+gcloud run services proxy immi-api --region=europe-west1 --port=8080
+```
+
+Leave it open. In your browser, open http://localhost:8080/docs. Stop it with **Ctrl + C**.
+
+**Choice B: public URL (open to everyone).** This project uses Choice B for now:
+
+```
+gcloud run services add-iam-policy-binding immi-api --region=europe-west1 --member=allUsers --role=roles/run.invoker
+```
+
+To make the API private again:
+
+```
+gcloud run services remove-iam-policy-binding immi-api --region=europe-west1 --member=allUsers --role=roles/run.invoker
+```
+
+**Cost warning for Choice B.** Anyone on the internet can call the API.
+With `--max-instances=1`, a bot that calls it all day and all night can cost about 50 to 150 USD in a month.
+Normal tests cost 0 USD (they stay in Google's free amount). Have a budget alert. Close the URL when you do not need it.
+
+### 10.3: Test
+
+Open the Service URL with `/docs` at the end (or http://localhost:8080/docs with the tunnel).
+
+1. Try `GET /health`. It must show `"database": "connected"`.
+2. Try `POST /rank` with `{"agent_id": "AGT-01"}`. It must show a ranked list.
+
+**Result in this project:** the same ranking as on the Mac (top case CASE-4903, urgency 95).
+The first call took 2.2 seconds, because Cloud Run starts the box first (a "cold start").
+Next calls took about 0.8 seconds on the server.
+The reason: the API is in Belgium and the database is in Mumbai. Each trip to the database and back is long, and `/rank` makes 3 trips.
+To make it faster, put the database and Cloud Run in the same region.
+
+## Step 11: Next version of the API (not tested yet)
+
+When you change the code or the model:
+
+1. Build a new box with a new label, for example `v2` (Step 5).
+2. Put it on the shelf (Step 6).
+3. Run Step 9 again with `:v2` in place of `:v1`.
+
+Cloud Run starts the new box. The old box stays on the shelf.
+To go back, run Step 9 again with `:v1`.
+
+---
+
+## If something goes wrong
+
+| Problem | Cause | What to do |
+|---|---|---|
+| `failed to connect to the docker API` | Docker Desktop is not running | Start Docker Desktop. Wait until it shows "running" |
+| `/health` shows `"database": "unreachable"` in Docker | Quote marks in `.env` | Remove the quote marks around the values |
+| `/rank` gives `503 Database is not available` | The API cannot reach the database | Check the secret (Step 7), and check that Atlas allows connections from any IP address |
+| Cloud Run says `exec format error` | The box was built for the wrong chip type | Build again with `--platform linux/amd64` (Step 5) |
+| `Permission denied` on `docker push` | Docker cannot use the shelf | Do Step 4 again |
+| `Permission denied` on the secret | The key card cannot open the safe | Do the second command of Step 8 again |
+| `403 Forbidden` in the browser | The API is private | Use the tunnel or the public URL (Step 10.2) |
+| `The service has encountered an internal error` on deploy | A new key card is not ready everywhere yet | Wait 5 minutes. Run Step 9 again |
+| `/health` on Cloud Run shows `"database": "unreachable"` | Atlas does not accept Cloud Run's address | Do Step 10.1 |
+
+---
+
+## Step 12: Record the model in the Model Registry
+
+The **Vertex AI Model Registry** is a list of all your model versions.
+For each version, it keeps the model files and the box that serves the model.
+
+**Analogy.** A library catalogue. The catalogue does not hold the book. It says where the book is.
+
+```
+gcloud ai models upload --region=europe-west1 --display-name=ranking-v1 --description="XGBoost ranker from training run run-001, served by the immi-api:v1 image on Cloud Run" --artifact-uri=gs://gcp-projects-dev-516409-immi-ranker/runs/run-001/model --container-image-uri=europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:v1 --container-ports=8080 --container-health-route=/health --container-predict-route=/rank
+```
+
+| Part | What it does |
+|---|---|
+| `--display-name=ranking-v1` | The name in the list |
+| `--artifact-uri=gs://.../run-001/model` | Where the model files are |
+| `--container-image-uri=...:v1` | Which box serves this model |
+| `--container-health-route` and `--container-predict-route` | Which API addresses to use for "are you OK?" and for a prediction |
+
+The registry is free. We do **not** deploy the model to a Vertex AI endpoint.
+An endpoint costs money every hour, also when nobody uses it. Cloud Run serves the model.
+
+**Check:** `gcloud ai models list --region=europe-west1` shows `ranking-v1`.
+
+---
+
+## Rules
+
+1. **No password in the code, in git or in the box.** The password goes only in `.env` (on your computer) and in the safe (at Google).
+2. **Test the box on your computer first** (Step 2). Use Google only after this test passes.
+3. **Keep the API private** when you do not need it public (Step 10.2).
+4. **Keep the cost low:** `--min-instances=0` and `--max-instances=1`.
+5. **Use one region** for all things: `europe-west1`.

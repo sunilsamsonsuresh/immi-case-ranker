@@ -118,6 +118,7 @@ The goal: small, predictable, normal usage. Nothing that looks like abuse, and n
 3. **CPU only.** Small machines, for example `e2-standard-4`. No GPUs. No quota increase requests.
 4. **Nothing always on.** No Vertex AI endpoints, no Workbench notebooks, no GKE, no Cloud SQL, no VMs. Cloud Run keeps minimum instances at 0.
 5. **Private API.** Cloud Run requires login (`--no-allow-unauthenticated`). Strangers cannot call it and create cost.
+   *Now (Phase 5):* the URL is public on purpose, for testing, until the MLOps phases. `--max-instances=1` limits the worst case. See `docs/DEPLOY_GUIDE.md`, Step 10.2, to close it.
 6. **Cloud jobs only after local success.** Run every training script locally first. Start a Vertex AI job by hand, one at a time.
 7. **Cleanup rules.** Artifact Registry keeps the last 3 images. GCS deletes old snapshots after 30 days.
 8. **Tear down at the end.** Phase 9 removes anything not needed for the demo.
@@ -156,6 +157,11 @@ immi-case-ranker/
 | Model served by Vertex AI | Model served inside Cloud Run | Same reason. Cloud Run scales to zero |
 | Register the model right after training | Register `ranking-v1` when the API Docker image exists (Cloud Run phase) | The registry needs a serving container. Google's XGBoost container supports only XGBoost 2.1 and `model.bst`; our model is XGBoost 3.2 `model.json`, served by our own FastAPI image |
 | Prebuilt Vertex AI training container (Python 3.10) | Plain `python:3.11` image, with exact `==` versions in `pyproject.toml` | The cloud run uses the same Python and library versions as the Mac |
+| Atlas in the same EU region as Cloud Run | Atlas stays in Mumbai (AWS); Cloud Run is in `europe-west1` | Your choice, to keep the setup simple. Cost: `/rank` takes about 0.8 s on the server instead of under 0.2 s, because each database trip goes Belgium to Mumbai and back |
+| Atlas allows Cloud Run with `0.0.0.0/0` | Done in Phase 5 | Cloud Run has no fixed IP address. The database password protects Atlas |
+| Database password as a Cloud Run setting | Password in **Secret Manager** (`mongodb-uri`), read by its own service account `immi-api-runner` | The password is hidden from the Cloud Run settings page. The service account can read only this one secret, not the whole project |
+| API image with the normal `xgboost` package | `xgboost-cpu==3.2.0` in `api_requirements.txt` | Same version and CPU code, without about 400 MB of NVIDIA files. Image 671 MB to 206 MB, so it stays in the free 0.5 GB. Rankings are byte-identical |
+| Private Cloud Run URL | Public URL for now (`allUsers` may call it) | Your choice, for testing until the MLOps phases. `--max-instances=1` limits the worst-case cost |
 | Feedback: agree or disagree, with a note | "disagree" must also say `more_urgent` or `less_urgent` | A plain "disagree" does not say what the right answer is, so Phase 8 retraining could hardly use it |
 | Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`model_training/ship_gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |
 

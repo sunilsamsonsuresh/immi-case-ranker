@@ -16,7 +16,7 @@ All the data is fake. There is no real customer data anywhere.
 | 3 | [`model_training/`](model_training/) | Trains the model and tests if it is good enough |
 | 4 | [`api/`](api/) | The web API that agents call to get their cases ranked |
 | – | [`tests/`](tests/) | Tests: one file per folder above |
-| – | [`docs/`](docs/) | Longer explanations: [how ranking works](docs/HOW_RANKING_WORKS.md) and [the architecture](docs/ARCHITECTURE.md) |
+| – | [`docs/`](docs/) | Longer explanations: [beginner guide](docs/BEGINNER_GUIDE.md) (read this first), [deploy guide](docs/DEPLOY_GUIDE.md) (put the API on Cloud Run), [how ranking works](docs/HOW_RANKING_WORKS.md) and [the architecture](docs/ARCHITECTURE.md) |
 
 ## The files inside each folder
 

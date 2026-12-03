@@ -1,0 +1,16 @@
+# Files Docker must NOT copy into the image.
+
+# Secrets. The database address is given to Cloud Run separately, never put in the image.
+.env
+*.json.key
+service-account*.json
+
+# Big or local-only folders the API does not need
+.venv/
+data/
+dist/
+*.egg-info/
+.git/
+.pytest_cache/
+__pycache__/
+.DS_Store

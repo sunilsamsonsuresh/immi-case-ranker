@@ -3,7 +3,7 @@
 This guide is for a new person. It works on **macOS** and on **Windows**.
 Read the steps in order. Do one step at a time.
 
-**Status:** Steps 1 to 10, Step 12 and Step 13 were done and tested in this project, on macOS.
+**Status:** Steps 1 to 10 and Steps 12 to 14 were done and tested in this project, on macOS.
 Step 11 is the plan. It is not tested yet.
 The Windows commands are not tested yet.
 
@@ -500,6 +500,39 @@ So the order is: `terraform apply` once without the Cloud Run blocks, then Steps
 
 **The state file.** Terraform saves what it knows in `infra/terraform.tfstate`. It stays on your computer
 and is not in git (see `.gitignore`). Do not delete it. Without it, Terraform forgets that it owns the parts.
+
+---
+
+## Step 14: Watch the model (weekly drift check and email alert)
+
+This step adds the monitoring parts in `infra/monitoring_parts.tf`: the BigQuery diary, the copy rule,
+the drift check job, the weekly alarm clock and the email alert.
+
+1. Make the training profile (once per model), from the project folder:
+   ```
+   python -m monitoring.make_training_profile
+   ```
+2. Build the drift check box and put it on the shelf (same shelf as the API box):
+   ```
+   docker build --platform linux/amd64 -f monitoring/Dockerfile -t europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-drift-check:v1 .
+   docker push europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-drift-check:v1
+   ```
+3. Write your alert email. Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars` and change the address.
+   This file is not in git.
+4. In the `infra/` folder: `terraform plan`, then `terraform apply`.
+
+**Check:**
+
+- Start the weekly check now, without waiting for Monday:
+  ```
+  gcloud scheduler jobs run immi-weekly-drift-check --location=europe-west1
+  ```
+  In the console, open Cloud Run → Jobs → `immi-drift-check` → Logs. The last line starts with `{"event": "drift_check"`.
+- Test the email with one fake drift line:
+  ```
+  gcloud logging write immi-drift-alert-test '{"event": "drift_check", "status": "drift", "note": "TEST"}' --payload-type=json
+  ```
+  An alert email arrives within a few minutes.
 
 ---
 

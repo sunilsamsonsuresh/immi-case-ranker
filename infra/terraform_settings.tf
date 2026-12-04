@@ -30,3 +30,11 @@ provider "google" {
   project = local.project_id
   region  = local.region
 }
+
+# ---- Step 4: values that must not be in git ----
+# A "variable" is a value given from outside the files. Terraform reads it from terraform.tfvars
+# (in .gitignore). Copy terraform.tfvars.example to terraform.tfvars and fill it in.
+variable "alert_email" {
+  description = "The email address that gets the model alerts (for example the drift alert)."
+  type        = string
+}

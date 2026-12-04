@@ -21,6 +21,8 @@ models/
 .terraform/
 *.tfstate
 *.tfstate.*
+# Personal Terraform values, for example the alert email address.
+infra/terraform.tfvars
 
 # OS and editor files
 .DS_Store

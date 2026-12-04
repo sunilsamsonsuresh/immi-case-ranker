@@ -1,4 +1,5 @@
 # Every Google Cloud part that the API needs, written down as code.
+# The monitoring parts (Phase 6) are in monitoring_parts.tf.
 # Each "resource" block describes one part. Terraform compares this file with what really
 # exists on Google Cloud, and shows the difference before it changes anything.
 #

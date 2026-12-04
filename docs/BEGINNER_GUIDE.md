@@ -301,12 +301,32 @@ For a dictionary of every Google Cloud part, read `docs/GCP_COMPONENTS_GUIDE.md`
 
 ---
 
+## Part 7: Watch the model (monitoring)
+
+A model learns from old cases. Over time, new cases can look different. For example, more cases
+with a very near hard date. Then the model can get worse, and nobody notices. This is called **drift**.
+
+1. **The diary.** For each ranked case, the API prints one line: what the model saw (the 22 numbers)
+   and what it said (rank and score). A Google copy rule (a **log sink**) puts these lines into **BigQuery**.
+2. **The normal picture.** `monitoring/make_training_profile.py` notes how each number was spread out
+   in the training cases. It runs once per model.
+3. **The weekly check.** `monitoring/check_drift.py` compares the last 7 days in BigQuery with the normal
+   picture. For each number it says ok, watch or drift.
+4. **The alarm clock.** **Cloud Scheduler** starts the check every Monday, as a **Cloud Run Job**.
+5. **The email.** If the check says drift, **Cloud Monitoring** sends an email.
+
+All these Google parts are written in `infra/monitoring_parts.tf` and made with Terraform.
+
+**Analogy.** A doctor writes down your normal blood test when you are healthy.
+Every week, the doctor does a new test and compares. If a value is far from normal, the doctor calls you.
+
+---
+
 ## What comes next
 
-1. **Monitoring.** Save every ranking in BigQuery. Each week, check if the new cases look different from the training cases.
-2. **CI/CD.** Each change on GitHub runs the tests, builds a new box and starts it on Cloud Run, without manual steps.
-3. **Retraining.** Teach a new model (v2) with the agents' feedback. Use it only if it is better than v1.
-4. **Close out.** Remove what we do not need. Write the demo.
+1. **CI/CD.** Each change on GitHub runs the tests, builds a new box and starts it on Cloud Run, without manual steps.
+2. **Retraining.** Teach a new model (v2) with the agents' feedback. Use it only if it is better than v1.
+3. **Close out.** Remove what we do not need. Write the demo.
 
 For the exact deploy commands, read `docs/DEPLOY_GUIDE.md`.
 

@@ -16,7 +16,8 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from pymongo.errors import PyMongoError
 
-from api import database, settings
+from api import database, ranking_log, settings
+from case_ranking.build_features import build_features
 from case_ranking.score_cases import load_model, rank_cases
 
 # ---- The API itself ----
@@ -113,7 +114,21 @@ def rank(request: RankRequest) -> dict:
     except PyMongoError:
         raise HTTPException(status_code=503, detail="Database is not available.")
 
-    # Step 5: send the ranking back.
+    # Step 5: print one log line per case. Google copies these lines into BigQuery,
+    # for the weekly drift check (see api/ranking_log.py).
+    features = build_features(cases_table)
+    case_ids = cases_table["case_id"].astype(str).tolist()
+    ranking_log.log_ranking(
+        prediction_id=prediction_id,
+        agent_id=agent_id,
+        model_version=prediction["model_version"],
+        snapshot_at=snapshot_at,
+        ranked_cases=ranked_cases,
+        features=features,
+        case_ids=case_ids,
+    )
+
+    # Step 6: send the ranking back.
     answer = {
         "prediction_id": prediction_id,
         "agent_id": agent_id,

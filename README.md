@@ -15,6 +15,7 @@ All the data is fake. There is no real customer data anywhere.
 | 2 | [`case_ranking/`](case_ranking/) | Shared by steps 3 and 4: turns a case into numbers, scores it, explains the score |
 | 3 | [`model_training/`](model_training/) | Trains the model and tests if it is good enough |
 | 4 | [`api/`](api/) | The web API that agents call to get their cases ranked |
+| 5 | [`monitoring/`](monitoring/) | The weekly drift check: do new cases still look like the training cases? |
 | – | [`infra/`](infra/) | Terraform: the Google Cloud parts (bucket, shelf, safe, key card, Cloud Run) written as code |
 | – | [`tests/`](tests/) | Tests: one file per folder above |
 | – | [`docs/`](docs/) | Longer explanations: [beginner guide](docs/BEGINNER_GUIDE.md) (read this first), [GCP components guide](docs/GCP_COMPONENTS_GUIDE.md) (a dictionary of every Google Cloud part we use), [deploy guide](docs/DEPLOY_GUIDE.md) (put the API on Cloud Run), [how ranking works](docs/HOW_RANKING_WORKS.md) and [the architecture](docs/ARCHITECTURE.md) |
@@ -41,10 +42,19 @@ All the data is fake. There is no real customer data anywhere.
 - `api_server.py`: the endpoints `GET /health`, `POST /rank` and `POST /feedback`
 - `database.py`: everything the API does with MongoDB Atlas
 - `settings.py`: reads the settings from the `.env` file
+- `ranking_log.py`: prints one log line per ranked case; Google copies it into BigQuery
+
+**`monitoring/`**
+- `make_training_profile.py`: saves the "normal picture" of the training data, once per model
+- `training_profile_run-001.json`: that picture for model `run-001`
+- `check_drift.py`: compares the last 7 days in BigQuery with the picture: ok, watch or drift
+- `Dockerfile` and `drift_check_requirements.txt`: the small box that runs the check in the cloud every Monday
 
 **`infra/`**
 - `terraform_settings.tf`: the Google plugin, the project name and the region
 - `cloud_parts.tf`: every Google Cloud part the API needs, one block per part
+- `monitoring_parts.tf`: the monitoring parts: BigQuery diary, copy rule, drift job, weekly alarm clock, email alert
+- `terraform.tfvars.example`: copy it to `terraform.tfvars` (not in git) and write your alert email
 - `take_over_existing_parts.tf`: connects Terraform to the parts we first made by hand
 
 ---
@@ -62,6 +72,8 @@ Run each command from this project folder, with the virtual environment active.
 | Start the API | `uvicorn api.api_server:app --reload` |
 | Try the API in the browser | open http://127.0.0.1:8000/docs |
 | Run all tests | `pytest` |
+| Make the training profile (once per model) | `python -m monitoring.make_training_profile` |
+| Run the drift check on your Mac | `python -m monitoring.check_drift` |
 | See what Terraform would change on Google Cloud (changes nothing) | `cd infra` then `terraform plan` |
 | Make Google Cloud match the `infra/` files | `cd infra` then `terraform apply` |
 
@@ -74,4 +86,6 @@ Run each command from this project folder, with the virtual environment active.
 | Secrets (database password) | `.env` (see `.env.example`) | Never |
 | Cases, saved rankings and agent feedback | MongoDB Atlas | No |
 | Training data and model runs | Google Cloud Storage bucket | No |
+| Every ranked case, for the drift check | BigQuery dataset `immi_monitoring` | No |
+| Your alert email address | `infra/terraform.tfvars` (on your Mac only) | No |
 | What Terraform knows about the cloud parts | `infra/terraform.tfstate` (on your Mac only) | No |

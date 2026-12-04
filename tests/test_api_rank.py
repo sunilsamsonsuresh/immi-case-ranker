@@ -6,6 +6,8 @@ These tests do not use MongoDB or the real model file. They swap in:
 monkeypatch (from pytest) does the swap only for one test, then puts everything back.
 """
 
+import json
+
 import pandas as pd
 import pytest
 import xgboost as xgb
@@ -13,7 +15,7 @@ from fastapi.testclient import TestClient
 from pymongo.errors import ServerSelectionTimeoutError
 
 from api import api_server
-from case_ranking.build_features import build_features
+from case_ranking.build_features import FEATURE_NAMES, build_features
 from fake_data.make_fake_cases import MAIN_FIRST_MONDAY, generate_dataset
 
 # A test client calls the API directly, without starting a server.
@@ -108,6 +110,57 @@ def test_rank_saves_the_prediction(fake_services, agent_cases):
     assert saved["agent_id"] == agent_id
     assert saved["model_version"] == api_server.model_version()
     assert len(saved["cases"]) == len(agent_cases)
+
+
+def test_rank_prints_one_log_line_per_case(fake_services, agent_cases, capsys):
+    """Each ranked case gives one JSON line, which Google copies into BigQuery."""
+    agent_id = agent_cases[0]["agent_id"]
+    body = client.post("/rank", json={"agent_id": agent_id}).json()
+
+    # capsys (from pytest) catches everything the code printed during this test.
+    printed_text = capsys.readouterr().out
+
+    # Keep only the ranking lines (other code may print other things).
+    log_lines = []
+    for line in printed_text.splitlines():
+        if '"event": "ranking"' in line:
+            log_lines.append(json.loads(line))
+
+    # One line per case, for the same cases as the answer, with the same rank and score.
+    assert len(log_lines) == len(agent_cases)
+
+    answer_by_case_id = {}
+    for ranked_case in body["cases"]:
+        answer_by_case_id[ranked_case["case_id"]] = ranked_case
+
+    for log_line in log_lines:
+        assert log_line["prediction_id"] == "fake-id-1"
+        assert log_line["agent_id"] == agent_id
+        assert log_line["model_version"] == api_server.model_version()
+
+        same_case_in_answer = answer_by_case_id[log_line["case_id"]]
+        assert log_line["rank"] == same_case_in_answer["rank"]
+        assert log_line["urgency_score"] == same_case_in_answer["urgency_score"]
+
+        # All 22 features, in the same names the model uses.
+        assert list(log_line["features"].keys()) == FEATURE_NAMES
+
+
+def test_rank_log_features_match_the_case(fake_services, agent_cases, capsys):
+    """The logged features belong to the right case (not shifted to another case)."""
+    agent_id = agent_cases[0]["agent_id"]
+    client.post("/rank", json={"agent_id": agent_id})
+    printed_text = capsys.readouterr().out
+
+    days_by_case_id = {}
+    for case in agent_cases:
+        days_by_case_id[case["case_id"]] = case["days_to_nearest_hard_date"]
+
+    for line in printed_text.splitlines():
+        if '"event": "ranking"' in line:
+            log_line = json.loads(line)
+            expected_days = days_by_case_id[log_line["case_id"]]
+            assert log_line["features"]["days_to_nearest_hard_date"] == expected_days
 
 
 # ---- Requests that should fail with a clear error ----

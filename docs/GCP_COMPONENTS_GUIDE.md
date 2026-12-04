@@ -32,8 +32,11 @@ For the exact commands, read `DEPLOY_GUIDE.md`.
 | IAM and service accounts | IAM & Admin | Says who can do what | Key cards | Used |
 | Cloud Run | Cloud Run | Runs the API | A worker who opens the box | Used |
 | Cloud Logging | Logging → Logs Explorer | Keeps the API's messages | A diary of events | Used (automatic) |
-| BigQuery | BigQuery | Keeps every ranking for analysis | The model's diary | Phase 6 |
-| Cloud Monitoring | Monitoring | Watches numbers and sends alerts | A smoke alarm | Phase 6 |
+| Log sink (Log Router) | Logging → Log Router | Copies chosen log lines to another place | A recorder | Used |
+| BigQuery | BigQuery | Keeps every ranking for analysis | The model's diary | Used |
+| Cloud Run Jobs | Cloud Run → Jobs | Runs a script once, then stops | A worker who does one task and goes home | Used |
+| Cloud Scheduler | Cloud Scheduler | Starts something on a timetable | An alarm clock | Used |
+| Cloud Monitoring | Monitoring → Alerting | Sends an email when something is wrong | A smoke alarm | Used |
 | Cloud Build | Cloud Build | Builds Docker images in the cloud | A factory | Phase 7 |
 | Workload Identity Federation | IAM & Admin → Workload Identity Federation | Lets GitHub log in without a key file | A visitor badge | Phase 7 |
 
@@ -217,23 +220,59 @@ Model Registry: ranking-v1
 - **Why we use it:** when something fails in the cloud, the logs tell you why.
   We did not set it up. Cloud Run sends the logs automatically.
 
-### BigQuery (Phase 6, not built yet)
+### Log sink (Log Router)
+
+- **Console name:** Logging → Log Router.
+- **What it is:** a rule that watches all the logs and copies the lines that match a filter to another place.
+- **Analogy:** a recorder who listens to everything, and writes only some sentences into the diary.
+- **Why we use it:** the API only prints a line per ranked case. The sink copies those lines into BigQuery.
+  So the API needs no BigQuery code and no extra permission, and `/rank` is not slower.
+- **What we have:** sink `immi-api-rankings-to-bigquery`. Filter: lines from the `immi-api` service with
+  `"event": "ranking"`. Google's 2 default sinks (`_Default`, `_Required`) also exist. Do not change them.
+
+### BigQuery
 
 - **Console name:** BigQuery.
 - **What it is:** a database for analysis. It is fast for questions over many rows, for example
   "what was the average score per week?"
 - **Analogy:** the model's diary. Each ranking is one line. Every week we read the diary to see if things change.
-- **Why we will use it:** to log every ranking and check for **drift**. Drift means the new cases look
+- **Why we use it:** to log every ranking and check for **drift**. Drift means the new cases look
   different from the training cases, so the model can become worse.
 - **Difference from Atlas:** Atlas is for the **app** (read and write one case fast).
   BigQuery is for **analysis** (read many rows at once).
+- **What we have:** dataset `immi_monitoring`, with the table `run_googleapis_com_stdout`.
+  Google made the table by itself when the first line arrived. One row = one case in one ranking.
+  Rows older than 90 days are deleted.
 
-### Cloud Monitoring (Phase 6, not built yet)
+### Cloud Run Jobs
+
+- **Console name:** Cloud Run → Jobs.
+- **What it is:** like a Cloud Run service, but it runs one command until it ends, then stops. It has no URL.
+- **Analogy:** a worker who comes in, does one task, and goes home.
+- **Why we use it:** the drift check is a script that runs once a week. A service would wait all week for nothing.
+- **What we have:** job `immi-drift-check`. It runs the box `immi-drift-check:v1` (from `monitoring/Dockerfile`)
+  with the key card `immi-drift-checker`, which can only run queries and read the diary.
+- **Difference from the Cloud Run service:** the service answers requests all the time. The job runs and stops.
+
+### Cloud Scheduler
+
+- **Console name:** Cloud Scheduler.
+- **What it is:** it sends a web request on a timetable.
+- **Analogy:** an alarm clock.
+- **Why we use it:** to start the drift check every week, without a person.
+- **What we have:** `immi-weekly-drift-check`, every Monday at 07:00 (India time). It tells Cloud Run
+  "run the job `immi-drift-check` now". To test it, click **Force run** in the console.
+
+### Cloud Monitoring
 
 - **Console name:** Monitoring → Alerting.
 - **What it is:** it watches numbers (errors, speed, cost) and sends an alert when a number is bad.
 - **Analogy:** a smoke alarm.
-- **Why we will use it:** to know about a problem before an agent tells us.
+- **Why we use it:** to know about a problem before an agent tells us.
+- **What we have:**
+  - A **notification channel**: the email address that gets alerts (kept in `infra/terraform.tfvars`, not in git).
+  - An **alert policy**, "Drift found in the weekly drift check": when a log line has
+    `"event": "drift_check"` and `"status": "drift"`, it sends an email.
 
 ### Cloud Build (Phase 7, not built yet)
 
@@ -255,7 +294,8 @@ Model Registry: ranking-v1
 - **Analogy:** a written recipe. You can cook the same dish again, and you can see what changed.
 - **Why we use it:** the steps in `DEPLOY_GUIDE.md` are done by hand. With Terraform, the setup is in git,
   it can be checked, and it can be built again.
-- **What we have:** the folder `infra/`. It manages the bucket, the shelf, the safe (without the password),
+- **What we have:** the folder `infra/`. `cloud_parts.tf` has the API parts, and `monitoring_parts.tf` has
+  the monitoring parts (diary, recorder, drift job, alarm clock, email alert). It manages the bucket, the shelf, the safe (without the password),
   the key card and its permission, Cloud Run and the open front door.
 - **Not managed by Terraform:** the password inside the safe, the Model Registry record and the Atlas IP list.
 

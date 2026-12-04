@@ -44,6 +44,7 @@ For each case, the project gives:
 | Artifact Registry | Google's store for Docker images | A shelf |
 | Tag | A short name on one image, for example `v1` | A label on the box |
 | Cloud Run | The Google service that opens the box and runs the API | A worker who opens the box and starts the machine |
+| Terraform | A tool that writes the cloud parts down as code, and builds them from the code | A written recipe |
 
 ---
 
@@ -277,6 +278,26 @@ The registry is a list of all our model versions. For each version, it says wher
 and which box serves the model.
 
 **Analogy.** A library catalogue. It does not hold the book. It tells you where the book is.
+
+### Step 6.12: Write the cloud parts down as code
+
+We made each part by hand, one command at a time. This helped us learn each part.
+But nobody can easily see what exists, and nobody can easily build it again.
+
+1. We installed **Terraform**.
+2. We wrote each cloud part in files in the `infra/` folder: the bucket, the shelf, the safe,
+   the key card and Cloud Run.
+3. We told Terraform: "these parts already exist, take them over". Terraform changed nothing on Google Cloud.
+4. Now we change a part by changing the file, then `terraform plan` (look) and `terraform apply` (do).
+
+**Analogy.** We cooked the dish from memory first. Then we wrote the recipe down.
+Now anyone can cook the same dish again.
+
+Terraform builds the **places** (the kitchen). It does not do the **work** (the cooking).
+Starting a training job or uploading a box is still a normal command.
+Later, GitHub Actions will run those commands for us (Phase 7).
+
+For a dictionary of every Google Cloud part, read `docs/GCP_COMPONENTS_GUIDE.md`.
 
 ---
 

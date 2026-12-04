@@ -145,7 +145,7 @@ immi-case-ranker/
   docs/             This file and other docs
 ```
 
-`scripts/` and `infra/` are added in the phase that needs them. See README.md for the start-here map.
+`infra/` was added in Phase 5. `scripts/` is added in the phase that needs it. See README.md for the start-here map.
 
 ## 7. Changes from Plan v2
 
@@ -161,6 +161,7 @@ immi-case-ranker/
 | Atlas allows Cloud Run with `0.0.0.0/0` | Done in Phase 5 | Cloud Run has no fixed IP address. The database password protects Atlas |
 | Database password as a Cloud Run setting | Password in **Secret Manager** (`mongodb-uri`), read by its own service account `immi-api-runner` | The password is hidden from the Cloud Run settings page. The service account can read only this one secret, not the whole project |
 | API image with the normal `xgboost` package | `xgboost-cpu==3.2.0` in `api_requirements.txt` | Same version and CPU code, without about 400 MB of NVIDIA files. Image 671 MB to 206 MB, so it stays in the free 0.5 GB. Rankings are byte-identical |
+| Terraform creates the GCP parts | Parts made by hand with `gcloud` first, then taken over by Terraform with `import` blocks (`infra/`). Terraform does not hold the password in the safe, the Model Registry record or the Atlas IP list | Doing each step by hand first showed every part. The import changed nothing on Google Cloud (`7 imported, 0 changed`). The password stays out of `terraform.tfstate`. Terraform state is local to the Mac for now |
 | Private Cloud Run URL | Public URL for now (`allUsers` may call it) | Your choice, for testing until the MLOps phases. `--max-instances=1` limits the worst-case cost |
 | Feedback: agree or disagree, with a note | "disagree" must also say `more_urgent` or `less_urgent` | A plain "disagree" does not say what the right answer is, so Phase 8 retraining could hardly use it |
 | Ship gate: beat baseline by +0.10 NDCG@10 | Close at least 25% of the room to a perfect NDCG@10, with a 95% bootstrap interval above 0 (`model_training/ship_gate.py`) | The baseline already scores about 0.92, so +0.10 was impossible for any model |

@@ -3,7 +3,7 @@
 This guide is for a new person. It works on **macOS** and on **Windows**.
 Read the steps in order. Do one step at a time.
 
-**Status:** Steps 1 to 10 and Step 12 were done and tested in this project, on macOS.
+**Status:** Steps 1 to 10, Step 12 and Step 13 were done and tested in this project, on macOS.
 Step 11 is the plan. It is not tested yet.
 The Windows commands are not tested yet.
 
@@ -385,10 +385,15 @@ When you change the code or the model:
 
 1. Build a new box with a new label, for example `v2` (Step 5).
 2. Put it on the shelf (Step 6).
-3. Run Step 9 again with `:v2` in place of `:v1`.
+3. In `infra/cloud_parts.tf`, change `immi-api:v1` to `immi-api:v2`.
+4. In the `infra/` folder, run `terraform plan`. It must show only 1 change: the image.
+5. Run `terraform apply` and type `yes`.
 
 Cloud Run starts the new box. The old box stays on the shelf.
-To go back, run Step 9 again with `:v1`.
+To go back, change the label back to `v1` and run `terraform apply` again.
+
+After Step 13, do **not** use `gcloud run deploy` for this. Terraform would see a difference
+and undo it at the next `terraform apply`.
 
 ---
 
@@ -433,6 +438,71 @@ An endpoint costs money every hour, also when nobody uses it. Cloud Run serves t
 
 ---
 
+## Step 13: Write the cloud parts down as code (Terraform)
+
+In Steps 3 to 10, you made each part by hand with `gcloud`.
+**Terraform** writes the same parts in files, in the `infra/` folder.
+Terraform compares the files with Google Cloud, and shows each difference before it changes anything.
+
+**Analogy.** Steps 3 to 10 were cooking from memory. Terraform is the written recipe.
+
+**What Terraform manages:** the bucket, the shelf, the safe (empty), the key card and its permission,
+Cloud Run, and the "anyone can call" rule.
+
+**What Terraform does not manage:** the password inside the safe (it must not be in Terraform's
+state file), the Model Registry record and the Atlas IP list.
+
+1. Install Terraform.
+
+   macOS:
+   ```
+   brew tap hashicorp/tap
+   brew install hashicorp/tap/terraform
+   ```
+   Windows (PowerShell):
+   ```
+   winget install Hashicorp.Terraform
+   ```
+   Check: `terraform version`.
+
+2. Let programs on your computer use your Google login (one time):
+   ```
+   gcloud auth application-default login
+   ```
+
+3. Go to the `infra/` folder and download the Google plugin:
+   ```
+   cd infra
+   terraform init
+   ```
+
+4. See what Terraform would do. This changes nothing:
+   ```
+   terraform plan
+   ```
+   For parts that already exist, the last line must be:
+   `Plan: 7 to import, 0 to add, 0 to change, 0 to destroy.`
+   If it shows "to change", the files do not match the real part yet. Fix the files first.
+
+5. Connect Terraform to the parts:
+   ```
+   terraform apply
+   ```
+   Type `yes`. The result: `7 imported, 0 added, 0 changed, 0 destroyed.`
+
+**Check:** `terraform plan` now says "No changes".
+
+**In a new, empty project (not tested yet):** the same files can create the parts.
+Change the project name and number in `infra/terraform_settings.tf`, and remove
+`take_over_existing_parts.tf`, because there is nothing to take over.
+Cloud Run needs the box on the shelf and the password in the safe before it can start.
+So the order is: `terraform apply` once without the Cloud Run blocks, then Steps 5 to 7, then add the Cloud Run blocks and `terraform apply` again.
+
+**The state file.** Terraform saves what it knows in `infra/terraform.tfstate`. It stays on your computer
+and is not in git (see `.gitignore`). Do not delete it. Without it, Terraform forgets that it owns the parts.
+
+---
+
 ## Rules
 
 1. **No password in the code, in git or in the box.** The password goes only in `.env` (on your computer) and in the safe (at Google).
@@ -440,3 +510,5 @@ An endpoint costs money every hour, also when nobody uses it. Cloud Run serves t
 3. **Keep the API private** when you do not need it public (Step 10.2).
 4. **Keep the cost low:** `--min-instances=0` and `--max-instances=1`.
 5. **Use one region** for all things: `europe-west1`.
+6. **After Step 13, change the cloud parts only in `infra/`,** then run `terraform plan` and `terraform apply`.
+   Do not change them by hand in the console or with `gcloud`.

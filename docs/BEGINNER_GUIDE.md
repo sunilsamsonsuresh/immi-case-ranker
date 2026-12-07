@@ -322,11 +322,33 @@ Every week, the doctor does a new test and compares. If a value is far from norm
 
 ---
 
+## Part 8: Let GitHub deploy for us (CI/CD)
+
+Until now, we built the box, put it on the shelf and started it on Cloud Run by hand.
+Each time, we typed the same commands. A typed command can go wrong.
+
+1. **The recipe for GitHub.** We wrote `.github/workflows/test_and_deploy.yml`.
+   It lists the same commands that we typed by hand.
+2. **On every push:** GitHub starts its own computer and runs all the tests.
+3. **On a push to `main`, if the tests pass:** GitHub downloads the model from the bucket, builds the box,
+   puts it on the shelf and starts it on Cloud Run. Then it checks that the API answers.
+4. **A safe login for GitHub.** GitHub has no password and no key for Google. For each run, GitHub gets a
+   short-lived **visitor badge**. Google accepts the badge only from our repository and only for `main`
+   (Workload Identity Federation). The badge opens only 4 small doors.
+5. **A label per change.** Each box gets the git commit as its label. So we always know which code runs.
+6. **Terraform's memory moved to the bucket.** Now it is not only on one Mac.
+
+**CI/CD** means Continuous Integration (test every change) and Continuous Deployment (ship every good change).
+
+**Analogy.** Before, we cooked each meal ourselves. Now a kitchen robot follows the written recipe.
+It tastes the food first (the tests). If the food is bad, it does not serve it.
+
+---
+
 ## What comes next
 
-1. **CI/CD.** Each change on GitHub runs the tests, builds a new box and starts it on Cloud Run, without manual steps.
-2. **Retraining.** Teach a new model (v2) with the agents' feedback. Use it only if it is better than v1.
-3. **Close out.** Remove what we do not need. Write the demo.
+1. **Retraining.** Teach a new model (v2) with the agents' feedback. Use it only if it is better than v1.
+2. **Close out.** Remove what we do not need. Write the demo.
 
 For the exact deploy commands, read `docs/DEPLOY_GUIDE.md`.
 

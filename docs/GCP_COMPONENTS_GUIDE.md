@@ -37,8 +37,8 @@ For the exact commands, read `DEPLOY_GUIDE.md`.
 | Cloud Run Jobs | Cloud Run → Jobs | Runs a script once, then stops | A worker who does one task and goes home | Used |
 | Cloud Scheduler | Cloud Scheduler | Starts something on a timetable | An alarm clock | Used |
 | Cloud Monitoring | Monitoring → Alerting | Sends an email when something is wrong | A smoke alarm | Used |
-| Cloud Build | Cloud Build | Builds Docker images in the cloud | A factory | Phase 7 |
-| Workload Identity Federation | IAM & Admin → Workload Identity Federation | Lets GitHub log in without a key file | A visitor badge | Phase 7 |
+| Workload Identity Federation | IAM & Admin → Workload Identity Federation | Lets GitHub log in without a key file | A visitor badge | Used |
+| Cloud Build | Cloud Build | Builds Docker images in the cloud | A factory | Not used (GitHub builds the box) |
 
 Not a Google product, but on the same map:
 
@@ -124,6 +124,8 @@ Model Registry: ranking-v1
   - `data/`: the training data (version `v1`).
   - `packages/`: our Python code, packed as one file, for the training run.
   - `runs/`: the output of each training run. `runs/run-001/model/` is the model that the API uses.
+    GitHub Actions downloads it from here to build each new API box.
+  - `terraform/state/`: Terraform's memory (`default.tfstate`). Only Terraform reads and writes it.
 - **Safety:** "public access prevention" is on. Nobody outside the project can read it.
 - **Difference:** Cloud Storage keeps **any** file. Artifact Registry keeps **only** Docker images.
 
@@ -274,19 +276,27 @@ Model Registry: ranking-v1
   - An **alert policy**, "Drift found in the weekly drift check": when a log line has
     `"event": "drift_check"` and `"status": "drift"`, it sends an email.
 
-### Cloud Build (Phase 7, not built yet)
-
-- **Console name:** Cloud Build.
-- **What it is:** it builds Docker images on Google's computers.
-- **Analogy:** a factory that makes the box for you.
-- **Why we will use it:** in CI/CD, a change on GitHub builds the box automatically. No Mac needed.
-
-### Workload Identity Federation (Phase 7, not built yet)
+### Workload Identity Federation
 
 - **Console name:** IAM & Admin → Workload Identity Federation.
 - **What it is:** it lets GitHub Actions log in to Google Cloud without a key file.
 - **Analogy:** a visitor badge that works for one visit only. There is no key that someone can steal.
-- **Why we will use it:** a key file in GitHub is a big risk. This removes the key file.
+- **Why we use it:** a key file in GitHub is a big risk. This removes the key file.
+- **What we have:**
+  - Pool `github-pool` with provider `github-provider`. It accepts badges only from the repository
+    `sunilsamsonsuresh/immi-case-ranker`, and only for the `main` branch.
+  - Key card `immi-github-deployer`. A badge that passes may use it for about 1 hour. It can only:
+    read the bucket (for the model), put boxes on the `immi-api` shelf, start a new box on the `immi-api`
+    service, and give that box the key card `immi-api-runner`.
+- **Where it is used:** `.github/workflows/test_and_deploy.yml`, job `deploy_api`.
+
+### Cloud Build (not used)
+
+- **Console name:** Cloud Build.
+- **What it is:** it builds Docker images on Google's computers.
+- **Analogy:** a factory that makes the box for you.
+- **Why we do not use it:** GitHub Actions builds the box on GitHub's computer, then pushes it to the shelf.
+  One less Google service to set up and pay for.
 
 ### Terraform (not a Google product)
 

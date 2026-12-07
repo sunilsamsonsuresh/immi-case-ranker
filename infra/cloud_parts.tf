@@ -81,7 +81,9 @@ resource "google_cloud_run_v2_service" "api" {
     }
 
     containers {
-      # The box from the shelf in Part 2.
+      # The box from the shelf in Part 2. This is only the FIRST box.
+      # Since Phase 7, GitHub Actions starts each new box (label = git commit), so Terraform
+      # ignores later image changes (see "lifecycle" at the end of this block).
       image = "${local.region}-docker.pkg.dev/${local.project_id}/immi-api/immi-api:v1"
 
       ports {
@@ -122,8 +124,9 @@ resource "google_cloud_run_v2_service" "api" {
 
   # "client" and "client_version" only record which tool did the last deploy (gcloud 594.0.1).
   # They are not settings of the API, so Terraform must not try to change them.
+  # The image belongs to GitHub Actions (Phase 7): Terraform must not put the old box back.
   lifecycle {
-    ignore_changes = [client, client_version]
+    ignore_changes = [client, client_version, template[0].containers[0].image]
   }
 }
 

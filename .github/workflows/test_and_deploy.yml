@@ -1,0 +1,105 @@
+# The CI/CD pipeline (Phase 7). GitHub reads this file and runs it on its own computers.
+#
+# Two jobs:
+#   1. run_tests:  on EVERY push to any branch, and on every pull request. Runs pytest.
+#   2. deploy_api: only on a push to main, and only if run_tests passed.
+#                  Builds the API box, puts it on the shelf, and starts it on Cloud Run.
+#
+# These are the same steps we typed by hand in Phase 5 (docs/DEPLOY_GUIDE.md, Steps 5, 6 and 9).
+
+name: Test and deploy
+
+# ---- When this file runs (the "trigger") ----
+on:
+  push:
+  pull_request:
+
+# ---- Values used below (none of them is a secret) ----
+env:
+  REGION: europe-west1
+  PROJECT_ID: gcp-projects-dev-516409
+  SHELF: europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api
+  # The deploy logs in with Workload Identity Federation (infra/github_deploy_parts.tf).
+  # These two names come from "terraform output". They are addresses, not passwords.
+  WORKLOAD_IDENTITY_PROVIDER: projects/125755727828/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+  DEPLOYER_SERVICE_ACCOUNT: immi-github-deployer@gcp-projects-dev-516409.iam.gserviceaccount.com
+
+jobs:
+
+  # ---- Job 1: run the tests ----
+  run_tests:
+    runs-on: ubuntu-latest
+    steps:
+      # Download our code onto GitHub's computer.
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      # The same exact versions as the API box, plus what only the tests need.
+      - name: Install the libraries
+        run: pip install -r api_requirements.txt lightgbm==4.7.0 pytest==9.2.0 httpx==0.29.0
+
+      - name: Run the tests
+        run: pytest -q
+
+  # ---- Job 2: build and start the new API box ----
+  deploy_api:
+    # Only after the tests passed, and only for the main branch (not for other branches).
+    needs: run_tests
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    # Allow this job to ask GitHub for a "visitor badge" (an OIDC token) for Google.
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      # Show the badge to Google, and act as the deployer key card for this job only.
+      - name: Log in to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Install the gcloud command
+        uses: google-github-actions/setup-gcloud@v3
+
+      # The model is not in git. Take it from the bucket, where the training run saved it.
+      - name: Download the model from the bucket
+        run: |
+          mkdir -p models/run-001
+          gcloud storage cp "gs://${PROJECT_ID}-immi-ranker/runs/run-001/model/*" models/run-001/
+
+      # Let docker use the shelf (like Step 4 of the deploy guide).
+      - name: Let Docker use the shelf
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      # The box label is the git commit, for example immi-api:3f2a9c1...
+      # So each box says exactly which code is inside, and a label is never reused.
+      - name: Build the box
+        run: docker build -t "${SHELF}/immi-api:${GITHUB_SHA}" .
+
+      - name: Put the box on the shelf
+        run: docker push "${SHELF}/immi-api:${GITHUB_SHA}"
+
+      # Only the image changes. All other Cloud Run settings stay as Terraform made them.
+      - name: Start the new box on Cloud Run
+        run: |
+          gcloud run deploy immi-api \
+            --image "${SHELF}/immi-api:${GITHUB_SHA}" \
+            --region "${REGION}" \
+            --quiet
+
+      # A quick check that the new version answers. --fail makes curl stop the job on an error.
+      - name: Check that the API answers
+        run: |
+          API_URL=$(gcloud run services describe immi-api --region "${REGION}" --format "value(status.url)")
+          curl --fail --silent "${API_URL}/health"

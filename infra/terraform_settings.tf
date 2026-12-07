@@ -13,6 +13,15 @@ terraform {
       version = "~> 8.12"
     }
   }
+
+  # Where Terraform keeps its memory (the "state"): in our bucket, not only on one Mac.
+  # So the memory survives if the Mac is lost, and any computer with access can use it.
+  # The file is at gs://gcp-projects-dev-516409-immi-ranker/terraform/state/default.tfstate.
+  # (A backend block cannot use locals, so the bucket name is written out here.)
+  backend "gcs" {
+    bucket = "gcp-projects-dev-516409-immi-ranker"
+    prefix = "terraform/state"
+  }
 }
 
 # ---- Step 2: the names we use in every file ----

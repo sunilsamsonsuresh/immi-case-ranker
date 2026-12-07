@@ -18,6 +18,7 @@ All the data is fake. There is no real customer data anywhere.
 | 5 | [`monitoring/`](monitoring/) | The weekly drift check: do new cases still look like the training cases? |
 | – | [`infra/`](infra/) | Terraform: the Google Cloud parts (bucket, shelf, safe, key card, Cloud Run) written as code |
 | – | [`tests/`](tests/) | Tests: one file per folder above |
+| – | [`.github/workflows/`](.github/workflows/) | GitHub Actions: runs the tests on every push, and deploys the API on a push to `main` |
 | – | [`docs/`](docs/) | Longer explanations: [beginner guide](docs/BEGINNER_GUIDE.md) (read this first), [GCP components guide](docs/GCP_COMPONENTS_GUIDE.md) (a dictionary of every Google Cloud part we use), [deploy guide](docs/DEPLOY_GUIDE.md) (put the API on Cloud Run), [how ranking works](docs/HOW_RANKING_WORKS.md) and [the architecture](docs/ARCHITECTURE.md) |
 
 ## The files inside each folder
@@ -53,6 +54,7 @@ All the data is fake. There is no real customer data anywhere.
 **`infra/`**
 - `terraform_settings.tf`: the Google plugin, the project name and the region
 - `cloud_parts.tf`: every Google Cloud part the API needs, one block per part
+- `github_deploy_parts.tf`: lets GitHub Actions log in without a key file (Workload Identity Federation) and deploy the API
 - `monitoring_parts.tf`: the monitoring parts: BigQuery diary, copy rule, drift job, weekly alarm clock, email alert
 - `terraform.tfvars.example`: copy it to `terraform.tfvars` (not in git) and write your alert email
 - `take_over_existing_parts.tf`: connects Terraform to the parts we first made by hand
@@ -72,6 +74,7 @@ Run each command from this project folder, with the virtual environment active.
 | Start the API | `uvicorn api.api_server:app --reload` |
 | Try the API in the browser | open http://127.0.0.1:8000/docs |
 | Run all tests | `pytest` |
+| Deploy a new API version | `git push` to `main`: GitHub tests, builds and deploys it (see the Actions tab) |
 | Make the training profile (once per model) | `python -m monitoring.make_training_profile` |
 | Run the drift check on your Mac | `python -m monitoring.check_drift` |
 | See what Terraform would change on Google Cloud (changes nothing) | `cd infra` then `terraform plan` |
@@ -88,4 +91,4 @@ Run each command from this project folder, with the virtual environment active.
 | Training data and model runs | Google Cloud Storage bucket | No |
 | Every ranked case, for the drift check | BigQuery dataset `immi_monitoring` | No |
 | Your alert email address | `infra/terraform.tfvars` (on your Mac only) | No |
-| What Terraform knows about the cloud parts | `infra/terraform.tfstate` (on your Mac only) | No |
+| What Terraform knows about the cloud parts | The bucket, `terraform/state/default.tfstate` | No |

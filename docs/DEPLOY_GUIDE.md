@@ -3,8 +3,8 @@
 This guide is for a new person. It works on **macOS** and on **Windows**.
 Read the steps in order. Do one step at a time.
 
-**Status:** Steps 1 to 10 and Steps 12 to 14 were done and tested in this project, on macOS.
-Step 11 is the plan. It is not tested yet.
+**Status:** Steps 1 to 14 were done and tested in this project, on macOS.
+Step 11 (deploy with GitHub Actions) was done in Phase 7.
 The Windows commands are not tested yet.
 
 ---
@@ -379,21 +379,35 @@ Next calls took about 0.8 seconds on the server.
 The reason: the API is in Belgium and the database is in Mumbai. Each trip to the database and back is long, and `/rank` makes 3 trips.
 To make it faster, put the database and Cloud Run in the same region.
 
-## Step 11: Next version of the API (not tested yet)
+## Step 11: Next version of the API (automatic, with GitHub Actions)
 
-When you change the code or the model:
+Since Phase 7, you do not build or push the box yourself. You push your code to `main`:
 
-1. Build a new box with a new label, for example `v2` (Step 5).
-2. Put it on the shelf (Step 6).
-3. In `infra/cloud_parts.tf`, change `immi-api:v1` to `immi-api:v2`.
-4. In the `infra/` folder, run `terraform plan`. It must show only 1 change: the image.
-5. Run `terraform apply` and type `yes`.
+```
+git push
+```
 
-Cloud Run starts the new box. The old box stays on the shelf.
-To go back, change the label back to `v1` and run `terraform apply` again.
+GitHub runs `.github/workflows/test_and_deploy.yml`:
 
-After Step 13, do **not** use `gcloud run deploy` for this. Terraform would see a difference
-and undo it at the next `terraform apply`.
+1. **run_tests:** installs the libraries and runs `pytest`. This runs on every push, on every branch.
+2. **deploy_api:** only on `main`, and only if the tests passed:
+   - logs in to Google with Workload Identity Federation (no key file, see Step 13 and `infra/github_deploy_parts.tf`),
+   - downloads the model from the bucket,
+   - builds the box with the git commit as its label, for example `immi-api:3f2a9c1...`,
+   - puts it on the shelf and starts it on Cloud Run,
+   - checks that `/health` answers.
+
+**Check:** on GitHub, open the repository, then **Actions**. A green tick means the new version is live.
+
+**To go back** to an older version: start an older box by hand, with its commit label:
+```
+gcloud run deploy immi-api --image europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:<old commit> --region europe-west1
+```
+Or undo the change in git (`git revert`) and push. Then GitHub deploys the old code again.
+
+**Terraform and the image:** Terraform made the Cloud Run service, but it ignores the image
+(`ignore_changes` in `infra/cloud_parts.tf`). The image belongs to GitHub Actions.
+All other Cloud Run settings (memory, key card, secret) still change only through Terraform.
 
 ---
 
@@ -498,8 +512,10 @@ Change the project name and number in `infra/terraform_settings.tf`, and remove
 Cloud Run needs the box on the shelf and the password in the safe before it can start.
 So the order is: `terraform apply` once without the Cloud Run blocks, then Steps 5 to 7, then add the Cloud Run blocks and `terraform apply` again.
 
-**The state file.** Terraform saves what it knows in `infra/terraform.tfstate`. It stays on your computer
-and is not in git (see `.gitignore`). Do not delete it. Without it, Terraform forgets that it owns the parts.
+**The state file.** Terraform saves what it knows in a state file. Since Phase 7 it is in the bucket,
+at `gs://gcp-projects-dev-516409-immi-ranker/terraform/state/default.tfstate` (see the `backend "gcs"` block
+in `infra/terraform_settings.tf`). It is not in git. Do not delete it. Without it, Terraform forgets that it owns the parts.
+On a new computer, `terraform init` connects to it by itself.
 
 ---
 

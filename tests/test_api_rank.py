@@ -190,9 +190,9 @@ def test_rank_with_database_down_gives_503(monkeypatch, tiny_model):
     assert response.status_code == 503
 
 
-def test_rank_with_missing_model_gives_503(monkeypatch):
+def test_rank_when_model_cannot_be_read_gives_503(monkeypatch):
     def model_missing():
-        raise FileNotFoundError("no model")
+        raise RuntimeError("Could not read the model")
 
     monkeypatch.setattr(api_server, "get_model", model_missing)
 

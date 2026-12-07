@@ -13,7 +13,8 @@ The Windows commands are not tested yet.
 
 You have 2 things on your computer:
 
-- **The model.** A file that gives each case an urgency score (`models/run-001/model.json`).
+- **The model.** A file that gives each case an urgency score (`runs/run-001/model/model.json` in the bucket).
+  Since Phase 7, the API reads it from the bucket into memory when it starts. It is not copied to your computer or into the box.
 - **The API.** A program that reads the cases, uses the model and sends back a ranked list.
 
 At this time, they run only on your computer. If your computer is off, the API is off.
@@ -119,7 +120,7 @@ The `Dockerfile` is in the project folder. It has 4 steps:
 
 1. Start with a small Linux system with Python 3.11.
 2. Install the libraries in `api_requirements.txt`.
-3. Copy the code (`api/`, `case_ranking/`) and the model (`models/run-001/`).
+3. Copy the code (`api/`, `case_ranking/`). (In Phase 5 the model was copied in too. Since Phase 7 the API reads it from the bucket into memory.)
 4. Start the API on the port that Cloud Run gives (8080).
 
 The `.dockerignore` file is the "do not pack" list.
@@ -392,7 +393,6 @@ GitHub runs `.github/workflows/test_and_deploy.yml`:
 1. **run_tests:** installs the libraries and runs `pytest`. This runs on every push, on every branch.
 2. **deploy_api:** only on `main`, and only if the tests passed:
    - logs in to Google with Workload Identity Federation (no key file, see Step 13 and `infra/github_deploy_parts.tf`),
-   - downloads the model from the bucket,
    - builds the box with the git commit as its label, for example `immi-api:3f2a9c1...`,
    - puts it on the shelf and starts it on Cloud Run,
    - checks that `/health` answers.
@@ -404,6 +404,10 @@ GitHub runs `.github/workflows/test_and_deploy.yml`:
 gcloud run deploy immi-api --image europe-west1-docker.pkg.dev/gcp-projects-dev-516409/immi-api/immi-api:<old commit> --region europe-west1
 ```
 Or undo the change in git (`git revert`) and push. Then GitHub deploys the old code again.
+
+**A new model, without a new box:** the model is not in the box. To serve a new training run, change
+`default_model_uri` in `api/settings.py` (for example `run-001` to `run-002`) and push. The API key card
+`immi-api-runner` may read the bucket (`infra/cloud_parts.tf`).
 
 **Terraform and the image:** Terraform made the Cloud Run service, but it ignores the image
 (`ignore_changes` in `infra/cloud_parts.tf`). The image belongs to GitHub Actions.

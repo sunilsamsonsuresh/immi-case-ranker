@@ -44,6 +44,7 @@ All the data is fake. There is no real customer data anywhere.
 - `database.py`: everything the API does with MongoDB Atlas
 - `settings.py`: reads the settings from the `.env` file
 - `ranking_log.py`: prints one log line per ranked case; Google copies it into BigQuery
+- `model_from_bucket.py`: reads the model file from the bucket into memory (no file is saved)
 
 **`monitoring/`**
 - `make_training_profile.py`: saves the "normal picture" of the training data, once per model
@@ -85,7 +86,7 @@ Run each command from this project folder, with the virtual environment active.
 | What | Where | In git? |
 |---|---|---|
 | Fake data files | `data/synthetic/` | No |
-| The model the API uses | `models/run-001/` (copied from the bucket) | No |
+| The model the API uses | The bucket, `runs/run-001/model/model.json`. The API reads it into memory when it starts; no copy on any computer or in the box. Which run is live: `default_model_uri` in `api/settings.py` | No (only the pointer is in git) |
 | Secrets (database password) | `.env` (see `.env.example`) | Never |
 | Cases, saved rankings and agent feedback | MongoDB Atlas | No |
 | Training data and model runs | Google Cloud Storage bucket | No |

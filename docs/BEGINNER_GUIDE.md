@@ -330,7 +330,7 @@ Each time, we typed the same commands. A typed command can go wrong.
 1. **The recipe for GitHub.** We wrote `.github/workflows/test_and_deploy.yml`.
    It lists the same commands that we typed by hand.
 2. **On every push:** GitHub starts its own computer and runs all the tests.
-3. **On a push to `main`, if the tests pass:** GitHub downloads the model from the bucket, builds the box,
+3. **On a push to `main`, if the tests pass:** GitHub builds the box,
    puts it on the shelf and starts it on Cloud Run. Then it checks that the API answers.
 4. **A safe login for GitHub.** GitHub has no password and no key for Google. For each run, GitHub gets a
    short-lived **visitor badge**. Google accepts the badge only from our repository and only for `main`
@@ -339,6 +339,10 @@ Each time, we typed the same commands. A typed command can go wrong.
 6. **Terraform's memory moved to the bucket.** Now it is not only on one Mac.
 
 **CI/CD** means Continuous Integration (test every change) and Continuous Deployment (ship every good change).
+
+7. **The model is no longer in the box.** The API reads the model from the bucket into memory when it starts,
+   and keeps it in memory. Nobody keeps a copy of the model on a computer. To use a new model,
+   we change one line in `api/settings.py` (the "pointer") and push.
 
 **Analogy.** Before, we cooked each meal ourselves. Now a kitchen robot follows the written recipe.
 It tastes the food first (the tests). If the food is bad, it does not serve it.

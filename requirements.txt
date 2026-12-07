@@ -22,6 +22,9 @@ lightgbm>=4.5
 # Google Cloud: Vertex AI training jobs, Model Registry and Cloud Storage
 google-cloud-aiplatform>=1.70
 
+# Google Cloud: the API downloads the model from the bucket
+google-cloud-storage>=3.0
+
 # Google Cloud: read the ranking log in BigQuery for the drift check (Phase 6)
 google-cloud-bigquery>=3.40
 

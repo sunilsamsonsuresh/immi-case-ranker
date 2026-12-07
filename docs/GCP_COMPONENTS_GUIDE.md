@@ -124,7 +124,7 @@ Model Registry: ranking-v1
   - `data/`: the training data (version `v1`).
   - `packages/`: our Python code, packed as one file, for the training run.
   - `runs/`: the output of each training run. `runs/run-001/model/` is the model that the API uses.
-    GitHub Actions downloads it from here to build each new API box.
+    The API reads `model.json` from here into memory when it starts. No copy is kept anywhere else.
   - `terraform/state/`: Terraform's memory (`default.tfstate`). Only Terraform reads and writes it.
 - **Safety:** "public access prevention" is on. Nobody outside the project can read it.
 - **Difference:** Cloud Storage keeps **any** file. Artifact Registry keeps **only** Docker images.
@@ -194,6 +194,7 @@ Model Registry: ranking-v1
   | Who | Role | On what | Meaning |
   |---|---|---|---|
   | `immi-api-runner` (service account) | `roles/secretmanager.secretAccessor` | the secret `mongodb-uri` only | The API can read the password |
+  | `immi-api-runner` (service account) | `roles/storage.objectViewer` | the bucket | The API can read the model into memory (read only) |
   | `allUsers` | `roles/run.invoker` | the Cloud Run service `immi-api` | Anyone on the internet can call the API (on purpose, for testing) |
 
 ### Cloud Run
@@ -286,7 +287,7 @@ Model Registry: ranking-v1
   - Pool `github-pool` with provider `github-provider`. It accepts badges only from the repository
     `sunilsamsonsuresh/immi-case-ranker`, and only for the `main` branch.
   - Key card `immi-github-deployer`. A badge that passes may use it for about 1 hour. It can only:
-    read the bucket (for the model), put boxes on the `immi-api` shelf, start a new box on the `immi-api`
+    put boxes on the `immi-api` shelf, start a new box on the `immi-api`
     service, and give that box the key card `immi-api-runner`.
 - **Where it is used:** `.github/workflows/test_and_deploy.yml`, job `deploy_api`.
 
@@ -318,9 +319,10 @@ This shows how the parts work together when an agent asks for a ranking.
 1. The agent sends `POST /rank` to the Cloud Run URL.
 2. IAM checks the request. `allUsers` can call, so it is accepted.
 3. Cloud Run starts a copy of the box from Artifact Registry, if no copy is running.
+   On the first `/rank`, the API reads the model from the bucket into memory, and keeps it there.
 4. When the box starts, Cloud Run uses the key card `immi-api-runner` to read `mongodb-uri` from Secret Manager.
 5. The API reads the agent's cases from MongoDB Atlas (Mumbai).
-6. The model inside the box (`models/run-001`) scores the cases.
+6. The model (`run-001`, in memory) scores the cases.
 7. The API saves the ranking in Atlas and sends it back to the agent.
 8. Cloud Logging records the request.
 

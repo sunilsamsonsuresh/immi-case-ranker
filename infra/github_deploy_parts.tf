@@ -77,13 +77,6 @@ resource "google_service_account_iam_member" "github_acts_as_deployer" {
 
 # ---- Part 17: what the deployer key card may do, and nothing more ----
 
-# Read the model files in the bucket (the box needs the model inside it).
-resource "google_storage_bucket_iam_member" "deployer_reads_bucket" {
-  bucket = google_storage_bucket.ranker_bucket.name
-  role   = "roles/storage.objectViewer"
-  member = google_service_account.github_deployer.member
-}
-
 # Put new boxes on the API shelf.
 resource "google_artifact_registry_repository_iam_member" "deployer_pushes_images" {
   location   = google_artifact_registry_repository.api_images.location

@@ -13,10 +13,11 @@ WORKDIR /app
 COPY api_requirements.txt .
 RUN pip install --no-cache-dir -r api_requirements.txt
 
-# ---- Step 3: copy our code and the model ----
+# ---- Step 3: copy our code ----
+# The model is NOT in the box. The API reads it from the bucket into memory when it starts
+# (api/model_from_bucket.py), so a new model needs no new box.
 COPY api/ api/
 COPY case_ranking/ case_ranking/
-COPY models/run-001/ models/run-001/
 
 # ---- Step 4: start the API ----
 # Cloud Run tells the app which port to listen on in the PORT setting (8080 by default).

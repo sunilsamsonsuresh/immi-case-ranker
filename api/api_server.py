@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from pymongo.errors import PyMongoError
 
-from api import database, ranking_log, settings
+from api import database, model_from_bucket, ranking_log, settings
 from case_ranking.build_features import build_features
 from case_ranking.score_cases import load_model, rank_cases
 
@@ -27,24 +27,24 @@ app = FastAPI(title="Immigration Case Ranker", version="0.1.0")
 
 # ---- The model ----
 
-# The model is loaded once, on the first /rank call, and then kept in this variable.
-# Loading it from disk for every request would be slow.
+# The model is read from the bucket once, on the first /rank call, and then kept
+# in this variable (in memory). Reading it for every request would be slow.
 loaded_model = None
 
 
 def get_model():
-    """Return the model, loading it from disk the first time."""
+    """Return the model, reading it from the bucket the first time."""
     # "global" lets this function fill in the loaded_model variable above.
     global loaded_model
     if loaded_model is None:
-        loaded_model = load_model(settings.MODEL_PATH)
+        model_file_bytes = model_from_bucket.read_model_from_bucket(settings.MODEL_URI)
+        loaded_model = load_model(model_file_bytes)
     return loaded_model
 
 
 def model_version() -> str:
-    """The model's version is the name of its folder, for example "run-001"."""
-    model_folder = settings.MODEL_PATH.parent
-    return model_folder.name
+    """The model's version is the name of its run folder in the bucket, for example "run-001"."""
+    return model_from_bucket.model_version_from_uri(settings.MODEL_URI)
 
 
 # ---- What a caller sends to /rank ----
@@ -83,8 +83,8 @@ def rank(request: RankRequest) -> dict:
     # Error 503 means "the server is not ready", not "you did something wrong".
     try:
         model = get_model()
-    except FileNotFoundError:
-        raise HTTPException(status_code=503, detail="Model file is missing on the server.")
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Model is not available: it could not be read from the bucket.")
 
     # Step 2: read the agent's open cases from the database.
     try:

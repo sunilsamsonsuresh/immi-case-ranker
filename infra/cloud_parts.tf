@@ -53,6 +53,14 @@ resource "google_service_account" "api_runner" {
   display_name = "Runs the immi-case-ranker API on Cloud Run"
 }
 
+# The key card may read the files in the bucket: the API downloads the model from there when it starts.
+# (Read only. It cannot change or delete anything in the bucket.)
+resource "google_storage_bucket_iam_member" "api_runner_reads_bucket" {
+  bucket = google_storage_bucket.ranker_bucket.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.api_runner.email}"
+}
+
 # The key card opens only this one safe, and only to read it.
 resource "google_secret_manager_secret_iam_member" "api_runner_reads_mongodb_uri" {
   secret_id = google_secret_manager_secret.mongodb_uri.id

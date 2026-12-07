@@ -1,17 +1,16 @@
 """Load the trained model and use it to rank cases, most urgent first.
 
 The API calls two functions from this file:
-1. load_model()  once, when the API starts.
+1. load_model()  once, after it reads the model file from the bucket.
 2. rank_cases()  every time an agent asks for a ranking.
 
 Example:
-    model = load_model(Path("models/run-001/model.json"))
+    model = load_model(model_file_bytes)   # the bytes of model.json
     ranked = rank_cases(model, cases)
     ranked[0]  ->  {"rank": 1, "case_id": "CASE-4228", "urgency_score": 88, "reasons": [...]}
 """
 
 import math
-from pathlib import Path
 
 import pandas as pd
 import xgboost as xgb
@@ -22,13 +21,15 @@ from case_ranking.explain_scores import top_reasons
 
 # ---- Load the model ----
 
-def load_model(model_path: Path) -> xgb.Booster:
-    """Read the saved XGBoost model file (model.json) from disk."""
-    if not model_path.exists():
-        raise FileNotFoundError(f"Model file not found: {model_path}")
+def load_model(model_file_bytes: bytes) -> xgb.Booster:
+    """Turn the bytes of a saved XGBoost model file (model.json) into a model.
 
+    The API reads the file from the bucket into memory (api/model_from_bucket.py),
+    so no model file is kept on any computer.
+    """
     model = xgb.Booster()
-    model.load_model(model_path)
+    # XGBoost reads a model from memory when it gets a bytearray instead of a file name.
+    model.load_model(bytearray(model_file_bytes))
     return model
 
 

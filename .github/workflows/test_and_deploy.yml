@@ -72,12 +72,6 @@ jobs:
       - name: Install the gcloud command
         uses: google-github-actions/setup-gcloud@v3
 
-      # The model is not in git. Take it from the bucket, where the training run saved it.
-      - name: Download the model from the bucket
-        run: |
-          mkdir -p models/run-001
-          gcloud storage cp "gs://${PROJECT_ID}-immi-ranker/runs/run-001/model/*" models/run-001/
-
       # Let docker use the shelf (like Step 4 of the deploy guide).
       - name: Let Docker use the shelf
         run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet

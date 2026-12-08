@@ -353,6 +353,8 @@ It tastes the food first (the tests). If the food is bad, it does not serve it.
 
 1. **Close out (done).** Every Google Cloud part is now made by Terraform, including the API switches.
    Nothing is made by hand in the console. `infra/README.md` shows how to reuse the folder in a new project.
+   Then we deleted every Google Cloud part, because the project was for learning.
+   The repo can build everything again (`infra/README.md`, "Rebuild everything").
 2. **Retraining (not built, chosen to skip).** A new model (v2) would learn from the agents' feedback,
    and replace v1 only if it is better. `docs/ARCHITECTURE.md`, Flow D, has the plan.
 

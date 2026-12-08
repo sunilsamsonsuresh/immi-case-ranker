@@ -123,7 +123,7 @@ The goal: small, predictable, normal usage. Nothing that looks like abuse, and n
    *Now (Phase 5):* the URL is public on purpose, for testing, until the MLOps phases. `--max-instances=1` limits the worst case. See `docs/DEPLOY_GUIDE.md`, Step 10.2, to close it.
 6. **Cloud jobs only after local success.** Run every training script locally first. Start a Vertex AI job by hand, one at a time.
 7. **Cleanup rules.** Artifact Registry keeps the last 3 images. GCS deletes old snapshots after 30 days.
-8. **Tear down at the end.** In Phase 9 we kept every part for the demo, because each one costs about 0 USD when it is not used. To remove them later, delete the blocks in `infra/` and run `terraform apply` (the bucket is protected by `prevent_destroy`).
+8. **Tear down at the end.** Done on 2026-12-08: every Google Cloud part was deleted (`terraform destroy`, plus the bucket, the Model Registry record and the training job record). Only the project and its budget alert remain. `infra/README.md` shows how to build everything again.
 
 ## 5. MongoDB Atlas setup notes
 

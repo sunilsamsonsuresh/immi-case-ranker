@@ -16,6 +16,10 @@ All the data is fake. There is no real customer data anywhere.
 | 8 | Retrain a v2 model with the agents' feedback | Not built (chosen to skip). The plan is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), Flow D |
 | 9 | Close out: every Google Cloud part in Terraform, docs finished | Done |
 
+**All Google Cloud parts were deleted on 2026-12-08** (the project was for learning). Only the project
+and its budget alert remain. The live API URL no longer works, and the deploy job in GitHub Actions is off.
+Everything can be built again from this repo: see "Rebuild everything" in [infra/README.md](infra/README.md).
+
 ---
 
 ## Start here: the folders, in the order you use them
@@ -87,13 +91,15 @@ Run each command from this project folder, with the virtual environment active.
 | Start the API | `uvicorn api.api_server:app --reload` |
 | Try the API in the browser | open http://127.0.0.1:8000/docs |
 | Run all tests | `pytest` |
-| Deploy a new API version | `git push` to `main`: GitHub tests, builds and deploys it (see the Actions tab) |
+| Deploy a new API version | `git push` to `main`: GitHub tests, builds and deploys it (see the Actions tab). Now off, see Project status |
 | Make the training profile (once per model) | `python -m monitoring.make_training_profile` |
 | Run the drift check on your Mac | `python -m monitoring.check_drift` |
 | See what Terraform would change on Google Cloud (changes nothing) | `cd infra` then `terraform plan` |
 | Make Google Cloud match the `infra/` files | `cd infra` then `terraform apply` |
 
 ## Where things are kept
+
+This table shows where things were kept while the Google Cloud parts existed. The Google Cloud places are now deleted.
 
 | What | Where | In git? |
 |---|---|---|

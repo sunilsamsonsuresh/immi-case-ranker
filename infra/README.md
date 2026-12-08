@@ -73,9 +73,37 @@ that same bucket. So the first apply keeps the state on your computer. Then you 
 
 **Check:** `terraform plan` says "No changes. Your infrastructure matches the configuration."
 
+## Rebuild everything (after the delete on 2026-12-08)
+
+All the parts of this project were deleted on 2026-12-08: the bucket (with the data and the model),
+the Model Registry record and every part in these files. To build them again in the same project:
+
+1. **Make the parts.** Follow "Use this folder for a new project" above, from step 2.
+   You do not need to rename anything.
+   - Google keeps a deleted login pool for 30 days, and its name cannot be used again in that time.
+     If `github-pool` gives "already exists", bring it back first, then run `terraform apply` again:
+     ```
+     gcloud iam workload-identity-pools undelete github-pool --location=global
+     terraform import google_iam_workload_identity_pool.github projects/gcp-projects-dev-516409/locations/global/workloadIdentityPools/github-pool
+     ```
+2. **Make the data again.** The fake data uses a fixed seed, so it comes out the same:
+   ```
+   python -m fake_data.make_fake_cases
+   ```
+3. **Train the model on your Mac and put it in the bucket**, where the API looks for it (`api/settings.py`):
+   ```
+   python -m model_training.train_model
+   gcloud storage cp models/local/* gs://gcp-projects-dev-516409-immi-ranker/runs/run-001/model/
+   ```
+   The new model should score almost the same as the old one, but it may not be the exact same file.
+4. **Turn the deploy job on again.** In `.github/workflows/test_and_deploy.yml`, remove `false && `
+   from the `if:` line of `deploy_api`, then push to `main`.
+
+**Check:** `terraform plan` says "No changes", and `/health` on the new Cloud Run URL answers.
+
 ## The state file
 
-Terraform remembers which parts it owns in a state file. Here it is in the bucket:
-`gs://gcp-projects-dev-516409-immi-ranker/terraform/state/default.tfstate`. It is not in git.
-Do not delete it: without it, Terraform forgets that it owns the parts.
+Terraform remembers which parts it owns in a state file. While the parts exist, it is in the bucket:
+`gs://gcp-projects-dev-516409-immi-ranker/terraform/state/default.tfstate` (the `backend "gcs"` block).
+It is not in git. Do not delete it while the parts exist: without it, Terraform forgets that it owns them.
 On a new computer, `terraform init` connects to it by itself.

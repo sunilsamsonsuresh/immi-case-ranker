@@ -2,7 +2,8 @@
 #
 # Two jobs:
 #   1. run_tests:  on EVERY push to any branch, and on every pull request. Runs pytest.
-#   2. deploy_api: only on a push to main, and only if run_tests passed.
+#   2. deploy_api: TURNED OFF. The Google Cloud parts were deleted when the project ended.
+#                  When it is on: only on a push to main, and only if run_tests passed.
 #                  Builds the API box, puts it on the shelf, and starts it on Cloud Run.
 #
 # These are the same steps we typed by hand in Phase 5 (docs/DEPLOY_GUIDE.md, Steps 5, 6 and 9).
@@ -50,7 +51,9 @@ jobs:
   deploy_api:
     # Only after the tests passed, and only for the main branch (not for other branches).
     needs: run_tests
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # TURNED OFF ("false &&"), because the Google Cloud parts were deleted when the project ended.
+    # To turn it on again: rebuild the parts (infra/README.md), then remove "false && " below.
+    if: false && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
 
     # Allow this job to ask GitHub for a "visitor badge" (an OIDC token) for Google.

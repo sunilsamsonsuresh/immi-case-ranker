@@ -349,10 +349,12 @@ It tastes the food first (the tests). If the food is bad, it does not serve it.
 
 ---
 
-## What comes next
+## Where the project ends
 
-1. **Retraining.** Teach a new model (v2) with the agents' feedback. Use it only if it is better than v1.
-2. **Close out.** Remove what we do not need. Write the demo.
+1. **Close out (done).** Every Google Cloud part is now made by Terraform, including the API switches.
+   Nothing is made by hand in the console. `infra/README.md` shows how to reuse the folder in a new project.
+2. **Retraining (not built, chosen to skip).** A new model (v2) would learn from the agents' feedback,
+   and replace v1 only if it is better. `docs/ARCHITECTURE.md`, Flow D, has the plan.
 
 For the exact deploy commands, read `docs/DEPLOY_GUIDE.md`.
 

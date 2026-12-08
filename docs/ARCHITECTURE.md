@@ -102,7 +102,9 @@ The model learns: inside this group, which case should come first.
 3. `POST /feedback` saves it to Atlas `feedback`, with a copy of the case's rank and urgency score. One answer per case per ranking: a new answer replaces the old one.
 4. The weekly check computes agent agreement. Below 70 percent for 3 days gives an alert.
 
-### Flow D: Retraining and promotion (Phase 8)
+### Flow D: Retraining and promotion (Phase 8, not built)
+
+This is the plan only. We chose to skip Phase 8, so v1 (`run-001`) is the only model.
 
 1. Train v2 on Vertex AI with the feedback added.
 2. Score v1 and v2 on the same 200 case golden set.
@@ -121,7 +123,7 @@ The goal: small, predictable, normal usage. Nothing that looks like abuse, and n
    *Now (Phase 5):* the URL is public on purpose, for testing, until the MLOps phases. `--max-instances=1` limits the worst case. See `docs/DEPLOY_GUIDE.md`, Step 10.2, to close it.
 6. **Cloud jobs only after local success.** Run every training script locally first. Start a Vertex AI job by hand, one at a time.
 7. **Cleanup rules.** Artifact Registry keeps the last 3 images. GCS deletes old snapshots after 30 days.
-8. **Tear down at the end.** Phase 9 removes anything not needed for the demo.
+8. **Tear down at the end.** In Phase 9 we kept every part for the demo, because each one costs about 0 USD when it is not used. To remove them later, delete the blocks in `infra/` and run `terraform apply` (the bucket is protected by `prevent_destroy`).
 
 ## 5. MongoDB Atlas setup notes
 
@@ -162,7 +164,7 @@ immi-case-ranker/
 | Atlas allows Cloud Run with `0.0.0.0/0` | Done in Phase 5 | Cloud Run has no fixed IP address. The database password protects Atlas |
 | Database password as a Cloud Run setting | Password in **Secret Manager** (`mongodb-uri`), read by its own service account `immi-api-runner` | The password is hidden from the Cloud Run settings page. The service account can read only this one secret, not the whole project |
 | API image with the normal `xgboost` package | `xgboost-cpu==3.2.0` in `api_requirements.txt` | Same version and CPU code, without about 400 MB of NVIDIA files. Image 671 MB to 206 MB, so it stays in the free 0.5 GB. Rankings are byte-identical |
-| Terraform creates the GCP parts | Parts made by hand with `gcloud` first, then taken over by Terraform with `import` blocks (`infra/`). Terraform does not hold the password in the safe, the Model Registry record or the Atlas IP list | Doing each step by hand first showed every part. The import changed nothing on Google Cloud (`7 imported, 0 changed`). The password stays out of `terraform.tfstate`. Since Phase 7 the Terraform state is in the bucket (`terraform/state/`, `backend "gcs"`) |
+| Terraform creates the GCP parts | Parts made by hand with `gcloud` first, then taken over by Terraform with `import` blocks. In Phase 9 the import blocks were removed and the API switches were added (`infra/google_apis.tf`), so every part is now in Terraform (38 parts). Terraform does not hold the password in the safe, the budget alert, the Model Registry record or the Atlas IP list | Doing each step by hand first showed every part. The import changed nothing on Google Cloud (`7 imported, 0 changed`). The password stays out of `terraform.tfstate`. The budget belongs to the billing account. Since Phase 7 the Terraform state is in the bucket (`terraform/state/`, `backend "gcs"`). From now on, every cloud part is made with code first (`infra/README.md`) |
 | The API writes each ranking to BigQuery | The API **prints** one JSON line per ranked case. A log sink copies the lines with `"event": "ranking"` into BigQuery (`immi_monitoring`) | No BigQuery library or permission in the API, and `/rank` is not slower. The table and its columns are made by Google from the JSON |
 | Weekly drift check as a Cloud Run Job | Done: job `immi-drift-check` (own small image, `monitoring/Dockerfile`), started by Cloud Scheduler every Monday 07:00 India time | The job needs only numpy, pandas and the BigQuery library, so it gets its own 114 MB box instead of the API box. Its key card can only run queries and read the diary |
 | Drift measure not decided | PSI per feature, 10 groups cut at the training deciles, ok < 0.10, watch < 0.25, drift >= 0.25. Each case counts once per 7 days (its newest row). Fewer than 30 cases: "not enough data" | Common industry limits. A case ranked 10 times would otherwise count 10 times |

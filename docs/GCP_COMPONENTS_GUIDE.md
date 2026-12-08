@@ -305,10 +305,10 @@ Model Registry: ranking-v1
 - **Analogy:** a written recipe. You can cook the same dish again, and you can see what changed.
 - **Why we use it:** the steps in `DEPLOY_GUIDE.md` are done by hand. With Terraform, the setup is in git,
   it can be checked, and it can be built again.
-- **What we have:** the folder `infra/`. `cloud_parts.tf` has the API parts, and `monitoring_parts.tf` has
-  the monitoring parts (diary, recorder, drift job, alarm clock, email alert). It manages the bucket, the shelf, the safe (without the password),
-  the key card and its permission, Cloud Run and the open front door.
-- **Not managed by Terraform:** the password inside the safe, the Model Registry record and the Atlas IP list.
+- **What we have:** the folder `infra/` (start with `infra/README.md`). `google_apis.tf` turns on the APIs,
+  `cloud_parts.tf` has the API parts, `monitoring_parts.tf` has the monitoring parts (diary, recorder, drift job,
+  alarm clock, email alert), and `github_deploy_parts.tf` has the GitHub login. Every Google Cloud part is made by Terraform.
+- **Not managed by Terraform:** the password inside the safe, the budget alert, the Model Registry record and the Atlas IP list.
 
 ---
 

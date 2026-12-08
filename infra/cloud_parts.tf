@@ -3,6 +3,8 @@
 # Each "resource" block describes one part. Terraform compares this file with what really
 # exists on Google Cloud, and shows the difference before it changes anything.
 #
+# Every part here is made by Terraform. Nothing is made by hand in the console.
+#
 # Left out on purpose:
 #   - The password inside the safe. Terraform saves what it knows in terraform.tfstate,
 #     and the password must never be in that file. We add the password by hand (DEPLOY_GUIDE Step 7).
@@ -11,6 +13,10 @@
 
 # ---- Part 1: the bucket (training data and model runs) ----
 resource "google_storage_bucket" "ranker_bucket" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.cloud_storage]
+
+
   name                        = "${local.project_id}-immi-ranker"
   location                    = "EUROPE-WEST1"
   storage_class               = "STANDARD"
@@ -26,6 +32,10 @@ resource "google_storage_bucket" "ranker_bucket" {
 
 # ---- Part 2: the shelf for Docker images (Artifact Registry) ----
 resource "google_artifact_registry_repository" "api_images" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.artifact_registry]
+
+
   location      = local.region
   repository_id = "immi-api"
   description   = "Docker images for the immi-case-ranker API"
@@ -35,6 +45,10 @@ resource "google_artifact_registry_repository" "api_images" {
 # ---- Part 3: the safe for the database address and password (Secret Manager) ----
 # This is only the empty safe. The password inside it is added by hand.
 resource "google_secret_manager_secret" "mongodb_uri" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.secret_manager]
+
+
   secret_id = "mongodb-uri"
 
   # Keep the secret only in Belgium, next to the API.
@@ -49,11 +63,15 @@ resource "google_secret_manager_secret" "mongodb_uri" {
 
 # ---- Part 4: the key card for the API (service account) ----
 resource "google_service_account" "api_runner" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.iam]
+
+
   account_id   = "immi-api-runner"
   display_name = "Runs the immi-case-ranker API on Cloud Run"
 }
 
-# The key card may read the files in the bucket: the API downloads the model from there when it starts.
+# The key card may read the files in the bucket: the API reads the model from there into memory.
 # (Read only. It cannot change or delete anything in the bucket.)
 resource "google_storage_bucket_iam_member" "api_runner_reads_bucket" {
   bucket = google_storage_bucket.ranker_bucket.name
@@ -128,7 +146,11 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   # The key card must be able to open the safe before the API starts.
-  depends_on = [google_secret_manager_secret_iam_member.api_runner_reads_mongodb_uri]
+  # Cloud Run must be on first (google_apis.tf).
+  depends_on = [
+    google_project_service.cloud_run,
+    google_secret_manager_secret_iam_member.api_runner_reads_mongodb_uri,
+  ]
 
   # "client" and "client_version" only record which tool did the last deploy (gcloud 594.0.1).
   # They are not settings of the API, so Terraform must not try to change them.

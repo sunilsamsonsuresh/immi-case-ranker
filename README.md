@@ -5,6 +5,17 @@ with a score from 0 to 100 and 3 reasons in plain words for each case.
 
 All the data is fake. There is no real customer data anywhere.
 
+## Project status: finished
+
+| Phase | What it built | Status |
+|---|---|---|
+| 1 to 4 | Fake data, the ranking model, the API, MongoDB Atlas | Done |
+| 5 | The API on Cloud Run, the model in the Vertex AI Model Registry, Terraform | Done |
+| 6 | Ranking log in BigQuery, weekly drift check, email alert | Done |
+| 7 | GitHub Actions: tests on every push, automatic deploy from `main` | Done |
+| 8 | Retrain a v2 model with the agents' feedback | Not built (chosen to skip). The plan is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), Flow D |
+| 9 | Close out: every Google Cloud part in Terraform, docs finished | Done |
+
 ---
 
 ## Start here: the folders, in the order you use them
@@ -16,7 +27,7 @@ All the data is fake. There is no real customer data anywhere.
 | 3 | [`model_training/`](model_training/) | Trains the model and tests if it is good enough |
 | 4 | [`api/`](api/) | The web API that agents call to get their cases ranked |
 | 5 | [`monitoring/`](monitoring/) | The weekly drift check: do new cases still look like the training cases? |
-| – | [`infra/`](infra/) | Terraform: the Google Cloud parts (bucket, shelf, safe, key card, Cloud Run) written as code |
+| – | [`infra/`](infra/) | Terraform: every Google Cloud part written as code. Its [README](infra/README.md) shows how to reuse it for a new project |
 | – | [`tests/`](tests/) | Tests: one file per folder above |
 | – | [`.github/workflows/`](.github/workflows/) | GitHub Actions: runs the tests on every push, and deploys the API on a push to `main` |
 | – | [`docs/`](docs/) | Longer explanations: [beginner guide](docs/BEGINNER_GUIDE.md) (read this first), [GCP components guide](docs/GCP_COMPONENTS_GUIDE.md) (a dictionary of every Google Cloud part we use), [deploy guide](docs/DEPLOY_GUIDE.md) (put the API on Cloud Run), [how ranking works](docs/HOW_RANKING_WORKS.md) and [the architecture](docs/ARCHITECTURE.md) |
@@ -53,12 +64,13 @@ All the data is fake. There is no real customer data anywhere.
 - `Dockerfile` and `drift_check_requirements.txt`: the small box that runs the check in the cloud every Monday
 
 **`infra/`**
-- `terraform_settings.tf`: the Google plugin, the project name and the region
+- `README.md`: start here for Terraform, and the steps to reuse this folder in a new project
+- `terraform_settings.tf`: the Google plugin, where the state file is kept, the project name and the region
+- `google_apis.tf`: turns on each Google Cloud API the other parts need
 - `cloud_parts.tf`: every Google Cloud part the API needs, one block per part
 - `github_deploy_parts.tf`: lets GitHub Actions log in without a key file (Workload Identity Federation) and deploy the API
 - `monitoring_parts.tf`: the monitoring parts: BigQuery diary, copy rule, drift job, weekly alarm clock, email alert
 - `terraform.tfvars.example`: copy it to `terraform.tfvars` (not in git) and write your alert email
-- `take_over_existing_parts.tf`: connects Terraform to the parts we first made by hand
 
 ---
 

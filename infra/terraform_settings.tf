@@ -26,10 +26,11 @@ terraform {
 
 # ---- Step 2: the names we use in every file ----
 # "locals" are named values, like variables in Python. Write once, use with local.<name>.
+# For a NEW project: change these two lines and the bucket name in the backend block above
+# (see infra/README.md).
 locals {
-  project_id     = "gcp-projects-dev-516409"
-  project_number = "125755727828"
-  region         = "europe-west1"
+  project_id = "gcp-projects-dev-516409"
+  region     = "europe-west1"
 }
 
 # ---- Step 3: connect the plugin to our project ----

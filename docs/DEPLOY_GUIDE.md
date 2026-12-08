@@ -498,23 +498,23 @@ state file), the Model Registry record and the Atlas IP list.
    ```
    terraform plan
    ```
-   For parts that already exist, the last line must be:
-   `Plan: 7 to import, 0 to add, 0 to change, 0 to destroy.`
-   If it shows "to change", the files do not match the real part yet. Fix the files first.
+   If every part is in place, it says "No changes. Your infrastructure matches the configuration."
+   If it shows "to change", read each change before you go on.
 
-5. Connect Terraform to the parts:
+5. Make the changes:
    ```
    terraform apply
    ```
-   Type `yes`. The result: `7 imported, 0 added, 0 changed, 0 destroyed.`
+   Type `yes`.
 
 **Check:** `terraform plan` now says "No changes".
 
-**In a new, empty project (not tested yet):** the same files can create the parts.
-Change the project name and number in `infra/terraform_settings.tf`, and remove
-`take_over_existing_parts.tf`, because there is nothing to take over.
-Cloud Run needs the box on the shelf and the password in the safe before it can start.
-So the order is: `terraform apply` once without the Cloud Run blocks, then Steps 5 to 7, then add the Cloud Run blocks and `terraform apply` again.
+**History.** We first made the parts by hand, then connected Terraform to them with `import` blocks
+(`7 imported, 0 changed`). In Phase 9 we removed the import blocks and added the API switches
+(`infra/google_apis.tf`). Now every part is made by Terraform.
+
+**In a new, empty project:** follow `infra/README.md`. It gives the order of the first steps
+(state file, password, first images), because Cloud Run cannot start without them.
 
 **The state file.** Terraform saves what it knows in a state file. Since Phase 7 it is in the bucket,
 at `gs://gcp-projects-dev-516409-immi-ranker/terraform/state/default.tfstate` (see the `backend "gcs"` block

@@ -11,22 +11,7 @@ locals {
   github_repository = "sunilsamsonsuresh/immi-case-ranker"
 }
 
-# ---- Part 14: turn on the APIs that this login needs ----
-# iam: service accounts. iamcredentials: short-lived logins. sts: swaps the GitHub badge for a Google login.
-resource "google_project_service" "iam" {
-  service            = "iam.googleapis.com"
-  disable_on_destroy = false
-}
-
-resource "google_project_service" "iam_credentials" {
-  service            = "iamcredentials.googleapis.com"
-  disable_on_destroy = false
-}
-
-resource "google_project_service" "security_token" {
-  service            = "sts.googleapis.com"
-  disable_on_destroy = false
-}
+# ---- Part 14: the APIs this login needs are turned on in google_apis.tf ----
 
 # ---- Part 15: trust GitHub's visitor badges (Workload Identity Federation) ----
 # A pool is a group of outside logins that Google may trust.
@@ -64,6 +49,10 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 
 # ---- Part 16: the deployer key card (service account) ----
 resource "google_service_account" "github_deployer" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.iam]
+
+
   account_id   = "immi-github-deployer"
   display_name = "Deploys the API from GitHub Actions"
 }

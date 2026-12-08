@@ -9,6 +9,10 @@
 # ---- Part 7: the model's diary (BigQuery) ----
 # A dataset is a folder for tables in BigQuery. Google makes the table inside it by itself (Part 8).
 resource "google_bigquery_dataset" "monitoring" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.bigquery]
+
+
   dataset_id  = "immi_monitoring"
   location    = local.region
   description = "Every ranking the API makes, copied from the API logs. Used for the weekly drift check."
@@ -21,6 +25,10 @@ resource "google_bigquery_dataset" "monitoring" {
 # Cloud Run saves every line the API prints. This rule picks only our ranking lines
 # (the ones with "event": "ranking") and copies them into the dataset in Part 7.
 resource "google_logging_project_sink" "rankings_to_bigquery" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.logging]
+
+
   name        = "immi-api-rankings-to-bigquery"
   destination = "bigquery.googleapis.com/projects/${local.project_id}/datasets/${google_bigquery_dataset.monitoring.dataset_id}"
 
@@ -48,6 +56,10 @@ resource "google_bigquery_dataset_iam_member" "recorder_writes_to_monitoring" {
 
 # ---- Part 9: the key card for the drift check (service account) ----
 resource "google_service_account" "drift_checker" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.iam]
+
+
   account_id   = "immi-drift-checker"
   display_name = "Runs the weekly drift check"
 }
@@ -100,19 +112,13 @@ resource "google_cloud_run_v2_job" "drift_check" {
 
   # The key card must have its permissions before the first run.
   depends_on = [
+    google_project_service.cloud_run,
     google_project_iam_member.drift_checker_runs_queries,
     google_bigquery_dataset_iam_member.drift_checker_reads_monitoring,
   ]
 }
 
-# ---- Part 11: turn on Cloud Scheduler (Google's alarm clock) ----
-# This API is off in a new project. Terraform can turn APIs on, like "gcloud services enable".
-resource "google_project_service" "cloud_scheduler" {
-  service = "cloudscheduler.googleapis.com"
-
-  # If this block is removed, leave the API on. Turning it off could break other things.
-  disable_on_destroy = false
-}
+# ---- Part 11: Cloud Scheduler is turned on in google_apis.tf ----
 
 # ---- Part 12: start the drift check every Monday (Cloud Scheduler) ----
 # The alarm clock uses the drift check's key card, so that card may start the job.
@@ -153,6 +159,10 @@ resource "google_cloud_scheduler_job" "weekly_drift_check" {
 # ---- Part 13: send an email when the drift check finds drift (Cloud Monitoring) ----
 # Where to send it. The address comes from infra/terraform.tfvars, which is not in git.
 resource "google_monitoring_notification_channel" "alert_email" {
+  # Turn the API on first (google_apis.tf).
+  depends_on = [google_project_service.monitoring]
+
+
   display_name = "Model alerts email"
   type         = "email"
   labels = {
